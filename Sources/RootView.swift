@@ -11,5 +11,8 @@ struct RootView: View {
                 WelcomeView()
             }
         }
+        .onAppear {
+            DebugServer.shared.start()
+        }
     }
 }

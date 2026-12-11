@@ -55,6 +55,15 @@ struct LibraryView: View {
                 } header: {
                     Text("共 \(filtered.count) 首")
                 }
+
+                Section {
+                    Text(DebugServer.shared.address)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                } header: {
+                    Text("调试地址（电脑连同一 Wi-Fi 可读状态）")
+                }
             }
             .listStyle(.plain)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜歌名、歌手")
