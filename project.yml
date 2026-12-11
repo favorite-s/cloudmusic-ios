@@ -15,8 +15,8 @@ targets:
       path: Support/Info.plist
       properties:
         CFBundleDisplayName: 云音乐
-        CFBundleShortVersionString: "0.9.0"
-        CFBundleVersion: "9"
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "10"
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         UILaunchScreen: {}

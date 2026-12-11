@@ -76,6 +76,22 @@ final class Cloud189API {
         return try await followRedirects(from: first)
     }
 
+    func headBytes(url: URL, count: Int) async throws -> Data {
+        var request = URLRequest(url: url)
+        request.setValue("bytes=0-\(max(count, 1) - 1)", forHTTPHeaderField: "Range")
+        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("https://cloud.189.cn/", forHTTPHeaderField: "Referer")
+        let header = SessionStore.shared.cookieHeader()
+        if !header.isEmpty {
+            request.setValue(header, forHTTPHeaderField: "Cookie")
+        }
+        let (data, _) = try await session.data(for: request)
+        if data.count > count {
+            return data.prefix(count)
+        }
+        return data
+    }
+
     func rawListFoldersProbe() async -> [String: Any] {
         var components = URLComponents(string: baseURL + "/api/open/file/listFiles.action")
         components?.queryItems = [

@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import MediaPlayer
 import Combine
+import UIKit
 
 final class PlayerManager: ObservableObject {
     static let shared = PlayerManager()
@@ -12,6 +13,9 @@ final class PlayerManager: ObservableObject {
     @Published var progress: Double = 0
     @Published var duration: Double = 0
     @Published var errorMessage: String?
+    @Published var cover: UIImage?
+    @Published var lyrics: [LyricLine] = []
+    @Published var currentLine: Int = -1
 
     private var player: AVPlayer?
     private var timeObserver: Any?
@@ -31,11 +35,7 @@ final class PlayerManager: ObservableObject {
     }
 
     func toggle() {
-        if isPlaying {
-            pause()
-        } else {
-            resume()
-        }
+        if isPlaying { pause() } else { resume() }
     }
 
     func resume() {
@@ -72,9 +72,11 @@ final class PlayerManager: ObservableObject {
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) { [weak self] _ in
             DispatchQueue.main.async {
                 self?.isSeeking = false
+                self?.updateLyricsIndex()
             }
         }
         progress = seconds
+        updateLyricsIndex()
     }
 
     private func load(song: Song) {
@@ -84,6 +86,9 @@ final class PlayerManager: ObservableObject {
         errorMessage = nil
         progress = 0
         duration = 0
+        cover = nil
+        lyrics = []
+        currentLine = -1
         configureAudioSession()
         let fileId = song.id
         Task {
@@ -92,12 +97,43 @@ final class PlayerManager: ObservableObject {
                 DispatchQueue.main.async {
                     self.startPlayback(url: url, song: song)
                 }
+                await self.loadMetadata(url: url, song: song)
             } catch {
                 DispatchQueue.main.async {
                     self.isLoading = false
                     self.errorMessage = error.localizedDescription
                 }
             }
+        }
+    }
+
+    private func loadMetadata(url: URL, song: Song) async {
+        var lyricText: String?
+        if let head = try? await Cloud189API.shared.headBytes(url: url, count: 262144) {
+            lyricText = Lyrics.embedded(in: head)
+        }
+        let info = await Lyrics.lookup(title: song.title, artist: song.artist)
+        if lyricText == nil {
+            lyricText = info.lyric
+        }
+        var lines: [LyricLine] = []
+        if let text = lyricText {
+            lines = Lyrics.parseLRC(text)
+        }
+        var image: UIImage?
+        if let coverURL = info.coverURL {
+            image = await CoverStore.shared.image(from: coverURL, key: song.id)
+        }
+        if image == nil {
+            image = await CoverStore.shared.iTunesCover(title: song.title, artist: song.artist, key: song.id)
+        }
+        let finalLines = lines
+        let finalImage = image
+        DispatchQueue.main.async {
+            guard self.current?.id == song.id else { return }
+            self.lyrics = finalLines
+            self.cover = finalImage
+            self.updateLyricsIndex()
         }
     }
 
@@ -139,13 +175,14 @@ final class PlayerManager: ObservableObject {
 
     private func attachObservers(to player: AVPlayer, item: AVPlayerItem) {
         timeObserver = player.addPeriodicTimeObserver(
-            forInterval: CMTime(seconds: 1, preferredTimescale: 600),
+            forInterval: CMTime(seconds: 0.5, preferredTimescale: 600),
             queue: .main
         ) { [weak self] time in
             guard let self = self else { return }
             let seconds = time.seconds
             if seconds.isFinite && seconds >= 0 && !self.isSeeking {
                 self.progress = seconds
+                self.updateLyricsIndex()
             }
             let total = item.duration.seconds
             if total.isFinite && total > 0 {
@@ -159,6 +196,24 @@ final class PlayerManager: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             self?.next()
+        }
+    }
+
+    private func updateLyricsIndex() {
+        guard !lyrics.isEmpty else {
+            if currentLine != -1 { currentLine = -1 }
+            return
+        }
+        var index = -1
+        for (offset, line) in lyrics.enumerated() {
+            if line.time <= progress + 0.2 {
+                index = offset
+            } else {
+                break
+            }
+        }
+        if index != currentLine {
+            currentLine = index
         }
     }
 
@@ -181,6 +236,9 @@ final class PlayerManager: ObservableObject {
         ]
         if duration > 0 {
             info[MPMediaItemPropertyPlaybackDuration] = duration
+        }
+        if let image = cover {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused

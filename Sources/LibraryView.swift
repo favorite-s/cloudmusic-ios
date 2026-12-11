@@ -148,14 +148,33 @@ private struct MiniPlayerView: View {
             Button {
                 showPlayer = true
             } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(player.current?.displayTitle ?? "未播放")
-                        .font(.subheadline)
-                        .lineLimit(1)
-                    Text(player.current?.displayArtist ?? "")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                HStack(spacing: 10) {
+                    Group {
+                        if let image = player.cover {
+                            Image(uiImage: image)
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                        } else {
+                            ZStack {
+                                Color.secondary.opacity(0.12)
+                                Image(systemName: "music.note")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .frame(width: 36, height: 36)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(player.current?.displayTitle ?? "未播放")
+                            .font(.subheadline)
+                            .lineLimit(1)
+                        Text(player.current?.displayArtist ?? "")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
             .buttonStyle(.plain)
