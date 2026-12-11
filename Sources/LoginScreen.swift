@@ -2,10 +2,11 @@ import SwiftUI
 import WebKit
 
 struct LoginScreen: View {
-    var onFinish: ([String]) -> Void
+    var onFinish: (Bool) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var isReading = false
+    @State private var message = ""
 
     var body: some View {
         NavigationStack {
@@ -21,6 +22,15 @@ struct LoginScreen: View {
                         Button("读取会话") { readCookies() }
                     }
                 }
+                .overlay(alignment: .bottom) {
+                    if !message.isEmpty {
+                        Text(message)
+                            .font(.footnote)
+                            .padding(10)
+                            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                            .padding(.bottom, 20)
+                    }
+                }
                 .overlay {
                     if isReading {
                         ProgressView()
@@ -33,12 +43,15 @@ struct LoginScreen: View {
 
     private func readCookies() {
         isReading = true
-        WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
-            let names = cookies.map(\.name)
-            DispatchQueue.main.async {
-                isReading = false
-                onFinish(names)
+        message = ""
+        Task { @MainActor in
+            let ok = await SessionStore.shared.capture()
+            isReading = false
+            if ok {
+                onFinish(true)
                 dismiss()
+            } else {
+                message = "没有抓到会话，请先完成登录再点读取"
             }
         }
     }

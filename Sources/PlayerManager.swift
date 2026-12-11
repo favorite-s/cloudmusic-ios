@@ -1,0 +1,212 @@
+import Foundation
+import AVFoundation
+import MediaPlayer
+import Combine
+
+final class PlayerManager: ObservableObject {
+    static let shared = PlayerManager()
+
+    @Published var current: Song?
+    @Published var isPlaying = false
+    @Published var isLoading = false
+    @Published var progress: Double = 0
+    @Published var duration: Double = 0
+    @Published var errorMessage: String?
+
+    private var player: AVPlayer?
+    private var timeObserver: Any?
+    private var endObserver: NSObjectProtocol?
+    private var playlist: [Song] = []
+    private var index = 0
+    private var isSeeking = false
+
+    private init() {
+        setupRemoteCommands()
+    }
+
+    func play(song: Song, playlist songs: [Song]) {
+        playlist = songs.isEmpty ? [song] : songs
+        index = playlist.firstIndex(where: { $0.id == song.id }) ?? 0
+        load(song: song)
+    }
+
+    func toggle() {
+        if isPlaying {
+            pause()
+        } else {
+            resume()
+        }
+    }
+
+    func resume() {
+        player?.play()
+        isPlaying = true
+        updateNowPlaying()
+    }
+
+    func pause() {
+        player?.pause()
+        isPlaying = false
+        updateNowPlaying()
+    }
+
+    func next() {
+        guard !playlist.isEmpty else { return }
+        index = (index + 1) % playlist.count
+        load(song: playlist[index])
+    }
+
+    func previous() {
+        guard !playlist.isEmpty else { return }
+        if progress > 3 {
+            seek(to: 0)
+            return
+        }
+        index = (index - 1 + playlist.count) % playlist.count
+        load(song: playlist[index])
+    }
+
+    func seek(to seconds: Double) {
+        guard let player = player else { return }
+        isSeeking = true
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.isSeeking = false
+            }
+        }
+        progress = seconds
+    }
+
+    private func load(song: Song) {
+        current = song
+        isLoading = true
+        isPlaying = false
+        errorMessage = nil
+        progress = 0
+        duration = 0
+        configureAudioSession()
+        let fileId = song.id
+        Task {
+            do {
+                let url = try await Cloud189API.shared.fileDownloadURL(fileId: fileId)
+                DispatchQueue.main.async {
+                    self.startPlayback(url: url, song: song)
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.isLoading = false
+                    self.errorMessage = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func startPlayback(url: URL, song: Song) {
+        if let observer = timeObserver, let old = player {
+            old.removeTimeObserver(observer)
+        }
+        timeObserver = nil
+        player?.pause()
+        if let observer = endObserver {
+            NotificationCenter.default.removeObserver(observer)
+            endObserver = nil
+        }
+
+        let headers: [String: String] = [
+            "User-Agent": Cloud189API.userAgent,
+            "Referer": "https://cloud.189.cn/"
+        ]
+        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        let item = AVPlayerItem(asset: asset)
+        let newPlayer = AVPlayer(playerItem: item)
+        newPlayer.automaticallyWaitsToMinimizeStalling = true
+        player = newPlayer
+        attachObservers(to: newPlayer, item: item)
+        newPlayer.play()
+        isPlaying = true
+        isLoading = false
+        updateNowPlaying()
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self = self else { return }
+            let seconds = item.duration.seconds
+            if seconds.isFinite && seconds > 0 {
+                self.duration = seconds
+                self.updateNowPlaying()
+            }
+        }
+    }
+
+    private func attachObservers(to player: AVPlayer, item: AVPlayerItem) {
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 1, preferredTimescale: 600),
+            queue: .main
+        ) { [weak self] time in
+            guard let self = self else { return }
+            let seconds = time.seconds
+            if seconds.isFinite && seconds >= 0 && !self.isSeeking {
+                self.progress = seconds
+            }
+            let total = item.duration.seconds
+            if total.isFinite && total > 0 {
+                self.duration = total
+            }
+        }
+
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            self?.next()
+        }
+    }
+
+    private func configureAudioSession() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: [])
+        try? session.setActive(true)
+    }
+
+    private func updateNowPlaying() {
+        guard let song = current else {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            return
+        }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: song.displayTitle,
+            MPMediaItemPropertyArtist: song.displayArtist,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: progress,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
+        ]
+        if duration > 0 {
+            info[MPMediaItemPropertyPlaybackDuration] = duration
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+    }
+
+    private func setupRemoteCommands() {
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.addTarget { [weak self] _ in
+            DispatchQueue.main.async { self?.resume() }
+            return .success
+        }
+        center.pauseCommand.addTarget { [weak self] _ in
+            DispatchQueue.main.async { self?.pause() }
+            return .success
+        }
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            DispatchQueue.main.async { self?.toggle() }
+            return .success
+        }
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            DispatchQueue.main.async { self?.next() }
+            return .success
+        }
+        center.previousTrackCommand.addTarget { [weak self] _ in
+            DispatchQueue.main.async { self?.previous() }
+            return .success
+        }
+    }
+}
