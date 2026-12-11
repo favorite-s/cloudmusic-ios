@@ -47,7 +47,7 @@ final class LibraryStore: ObservableObject {
         var pendingSave = 0
 
         while !queue.isEmpty {
-            let batchSize = min(4, queue.count)
+            let batchSize = min(8, queue.count)
             let batch = Array(queue.prefix(batchSize))
             queue.removeFirst(batchSize)
 

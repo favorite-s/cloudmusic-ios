@@ -111,7 +111,7 @@ final class PlayerManager: ObservableObject {
         let fileId = song.id
         Task {
             do {
-                let url = try await Cloud189API.shared.fileDownloadURL(fileId: fileId)
+                let url = try await Cloud189API.shared.streamURL(fileId: fileId)
                 DispatchQueue.main.async {
                     self.startPlayback(url: url, song: song)
                 }
@@ -203,6 +203,7 @@ final class PlayerManager: ObservableObject {
         isPlaying = true
         isLoading = false
         updateNowPlaying()
+        prefetchNext()
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             guard let self = self else { return }
@@ -214,8 +215,7 @@ final class PlayerManager: ObservableObject {
         }
     }
 
-    private func attachObservers(to player: AVPlayer, item: AVPlayerItem) {
-        timeObserver = player.addPeriodicTimeObserver(
+    private func attachObservers(to player: AVPlayer, item: AVPlayerItem) {        timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.5, preferredTimescale: 600),
             queue: .main
         ) { [weak self] time in
@@ -237,6 +237,16 @@ final class PlayerManager: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             self?.next()
+        }
+    }
+
+    private func prefetchNext() {
+        guard playlist.count > 1 else { return }
+        let nextIndex = (index + 1) % playlist.count
+        let next = playlist[nextIndex]
+        guard StreamURLCache.shared.url(for: next.id) == nil else { return }
+        Task.detached(priority: .utility) {
+            _ = try? await Cloud189API.shared.streamURL(fileId: next.id)
         }
     }
 

@@ -76,6 +76,26 @@ final class Cloud189API {
         return try await followRedirects(from: first)
     }
 
+    func streamURL(fileId: String) async throws -> URL {
+        if let cached = StreamURLCache.shared.url(for: fileId) {
+            return cached
+        }
+        let data = try await send(path: "/api/portal/getFileInfo.action", query: ["fileId": fileId])
+        let response = try JSONDecoder().decode(DownloadEnvelope.self, from: data)
+        try check(response.errorCode, response.errorMsg, response.resCode, response.resMessage)
+        guard var raw = response.downloadUrl, !raw.isEmpty else {
+            throw CloudAPIError.server("没有拿到下载地址")
+        }
+        if raw.hasPrefix("//") {
+            raw = "https:" + raw
+        }
+        guard let url = URL(string: raw) else {
+            throw CloudAPIError.badURL
+        }
+        StreamURLCache.shared.store(url, for: fileId)
+        return url
+    }
+
     func headBytes(url: URL, count: Int) async throws -> Data {
         var request = URLRequest(url: url)
         request.setValue("bytes=0-\(max(count, 1) - 1)", forHTTPHeaderField: "Range")
