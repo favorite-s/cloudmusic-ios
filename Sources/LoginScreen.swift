@@ -12,7 +12,7 @@ struct LoginScreen: View {
     @State private var isReading = false
     @State private var autoTried = false
     @StateObject private var zoom = ZoomState()
-    @State private var message = "账号密码 / 短信 / 二维码都在。码小点「放大」，用另一台设备扫。"
+    @State private var message = "已适配屏幕宽度。建议勾选「30天内自动登录」，用账号密码或短信登录。"
 
     var body: some View {
         NavigationStack {
@@ -93,25 +93,49 @@ struct LoginWebView: UIViewRepresentable {
 
     private static let desktopUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
 
-    static func targetZoom(width: CGFloat, zoomedIn: Bool) -> CGFloat {
-        guard width > 10 else { return 1.0 }
-        let fit = max(0.25, min(1.0, width / 1280.0))
-        return zoomedIn ? 1.0 : fit
-    }
+    private static let viewportScript = """
+    (function () {
+      function apply() {
+        try {
+          var head = document.head || document.documentElement;
+          if (!head) { return; }
+          var meta = document.querySelector('meta[name="viewport"]');
+          if (!meta) {
+            meta = document.createElement('meta');
+            meta.setAttribute('name', 'viewport');
+            head.appendChild(meta);
+          }
+          meta.setAttribute('content', 'width=1200, user-scalable=yes, maximum-scale=5.0');
+        } catch (e) { }
+      }
+      apply();
+      document.addEventListener('DOMContentLoaded', apply);
+      window.addEventListener('load', apply);
+      setTimeout(apply, 600);
+      setTimeout(apply, 1500);
+      setTimeout(apply, 3000);
+    })();
+    """
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(zoom: zoom, onPageFinished: onPageFinished)
+        Coordinator(onPageFinished: onPageFinished)
     }
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: Self.viewportScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+        )
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: Self.viewportScript, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
+        )
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
         webView.customUserAgent = Self.desktopUserAgent
         webView.scrollView.maximumZoomScale = 3
-        webView.scrollView.minimumZoomScale = 0.25
+        webView.scrollView.bounces = true
         if let url = URL(string: "https://cloud.189.cn/web/main/") {
             webView.load(URLRequest(url: url))
         }
@@ -119,26 +143,20 @@ struct LoginWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
-        let target = Self.targetZoom(width: uiView.bounds.width, zoomedIn: zoom.zoomedIn)
-        if abs(uiView.pageZoom - target) > 0.01 {
-            uiView.pageZoom = target
+        let target: CGFloat = zoom.zoomedIn ? 2.2 : 1.0
+        if abs(uiView.scrollView.zoomScale - target) > 0.1 {
+            uiView.scrollView.setZoomScale(target, animated: true)
         }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
-        private let zoom: ZoomState
         private let onPageFinished: (URL) -> Void
 
-        init(zoom: ZoomState, onPageFinished: @escaping (URL) -> Void) {
-            self.zoom = zoom
+        init(onPageFinished: @escaping (URL) -> Void) {
             self.onPageFinished = onPageFinished
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            let target = LoginWebView.targetZoom(width: webView.bounds.width, zoomedIn: zoom.zoomedIn)
-            if abs(webView.pageZoom - target) > 0.01 {
-                webView.pageZoom = target
-            }
             if let url = webView.url {
                 onPageFinished(url)
             }
