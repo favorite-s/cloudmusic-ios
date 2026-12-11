@@ -36,9 +36,18 @@ final class DebugServer {
         connection.start(queue: queue)
         connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, _, _ in
             let path = Self.parsePath(data)
-            DispatchQueue.main.async {
-                let body = self?.response(for: path) ?? "{}"
-                Self.send(body, on: connection)
+            if path.hasPrefix("/probe") {
+                Task {
+                    let body = await Probe.run()
+                    DispatchQueue.main.async {
+                        Self.send(body, on: connection)
+                    }
+                }
+            } else {
+                DispatchQueue.main.async {
+                    let body = self?.response(for: path) ?? "{}"
+                    Self.send(body, on: connection)
+                }
             }
         }
     }
@@ -70,6 +79,7 @@ final class DebugServer {
         let player = PlayerManager.shared
         var payload: [String: Any] = [
             "loggedIn": session.hasSession,
+            "cookieCount": session.cookies.count,
             "scanning": library.isScanning,
             "folders": library.scannedFolders,
             "songs": library.songs.count,

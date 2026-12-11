@@ -15,8 +15,8 @@ targets:
       path: Support/Info.plist
       properties:
         CFBundleDisplayName: 云音乐
-        CFBundleShortVersionString: "0.3.0"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "0.4.0"
+        CFBundleVersion: "4"
         UILaunchScreen: {}
         UIBackgroundModes:
           - audio

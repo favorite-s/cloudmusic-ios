@@ -26,18 +26,18 @@ final class Cloud189API {
     private let session: URLSession
 
     private lazy var noRedirectSession: URLSession = {
-        let config = URLSessionConfiguration.default
+        let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 30
-        config.httpCookieStorage = HTTPCookieStorage.shared
-        config.httpShouldSetCookies = true
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
         return URLSession(configuration: config, delegate: RedirectBlocker(), delegateQueue: nil)
     }()
 
     private init() {
-        let config = URLSessionConfiguration.default
+        let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 30
-        config.httpCookieStorage = HTTPCookieStorage.shared
-        config.httpShouldSetCookies = true
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         session = URLSession(configuration: config)
     }
@@ -76,6 +76,45 @@ final class Cloud189API {
         return try await followRedirects(from: first)
     }
 
+    func rawListFoldersProbe() async -> [String: Any] {
+        var components = URLComponents(string: baseURL + "/api/open/file/listFiles.action")
+        components?.queryItems = [
+            URLQueryItem(name: "pageSize", value: "1"),
+            URLQueryItem(name: "pageNum", value: "1"),
+            URLQueryItem(name: "mediaType", value: "0"),
+            URLQueryItem(name: "folderId", value: "-11"),
+            URLQueryItem(name: "iconOption", value: "5"),
+            URLQueryItem(name: "orderBy", value: "name"),
+            URLQueryItem(name: "descending", value: "false"),
+            URLQueryItem(name: "noCache", value: String(Int(Date().timeIntervalSince1970 * 1000)))
+        ]
+        guard let url = components?.url else {
+            return ["error": "bad url"]
+        }
+        var request = URLRequest(url: url)
+        request.setValue("application/json;charset=UTF-8", forHTTPHeaderField: "Accept")
+        request.setValue("https://cloud.189.cn/", forHTTPHeaderField: "Referer")
+        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        let header = SessionStore.shared.cookieHeader()
+        if !header.isEmpty {
+            request.setValue(header, forHTTPHeaderField: "Cookie")
+        }
+        do {
+            let (data, response) = try await session.data(for: request)
+            let http = response as? HTTPURLResponse
+            var result: [String: Any] = [
+                "status": http?.statusCode ?? -1,
+                "url": http?.url?.absoluteString ?? "",
+                "cookieHeaderCount": header.isEmpty ? 0 : header.components(separatedBy: "; ").count
+            ]
+            let body = String(data: data, encoding: .utf8) ?? ""
+            result["body"] = String(body.prefix(500))
+            return result
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+    }
+
     private func send(path: String, query: [String: String]) async throws -> Data {
         var components = URLComponents(string: baseURL + path)
         var items = query.map { URLQueryItem(name: $0.key, value: $0.value) }
@@ -88,6 +127,10 @@ final class Cloud189API {
         request.setValue("application/json;charset=UTF-8", forHTTPHeaderField: "Accept")
         request.setValue("https://cloud.189.cn/", forHTTPHeaderField: "Referer")
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        let header = SessionStore.shared.cookieHeader()
+        if !header.isEmpty {
+            request.setValue(header, forHTTPHeaderField: "Cookie")
+        }
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw CloudAPIError.server("网络请求失败")
@@ -100,8 +143,15 @@ final class Cloud189API {
 
     private func followRedirects(from url: URL) async throws -> URL {
         var current = url
+        let header = SessionStore.shared.cookieHeader()
         for _ in 0..<5 {
-            let (_, response) = try await noRedirectSession.data(for: URLRequest(url: current))
+            var request = URLRequest(url: current)
+            if !header.isEmpty {
+                request.setValue(header, forHTTPHeaderField: "Cookie")
+            }
+            request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+            request.setValue("https://cloud.189.cn/", forHTTPHeaderField: "Referer")
+            let (_, response) = try await noRedirectSession.data(for: request)
             guard let http = response as? HTTPURLResponse else {
                 return current
             }

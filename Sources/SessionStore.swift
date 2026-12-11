@@ -8,6 +8,7 @@ final class SessionStore: ObservableObject {
     @Published var hasSession = false
     @Published var lastError = ""
 
+    private(set) var cookies: [HTTPCookie] = []
     private let fileURL: URL
 
     private struct StoredCookie: Codable {
@@ -33,48 +34,60 @@ final class SessionStore: ObservableObject {
             hasSession = false
             return
         }
-        for stored in list {
-            if let cookie = makeCookie(from: stored) {
-                HTTPCookieStorage.shared.setCookie(cookie)
-            }
+        cookies = list.compactMap { makeCookie(from: $0) }
+        for cookie in cookies {
+            HTTPCookieStorage.shared.setCookie(cookie)
         }
-        hasSession = true
+        hasSession = !cookies.isEmpty
+    }
+
+    func cookieHeader() -> String {
+        cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
     }
 
     @MainActor
     func capture() async -> Bool {
-        let cookies = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
-        let relevant = cookies.filter { $0.domain.contains("189.cn") }
+        let all = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
+        let relevant = all.filter { $0.domain.contains("189.cn") }
         guard !relevant.isEmpty else {
             lastError = "没有读取到天翼云盘的会话"
             return false
         }
         clearOldCookies()
+        cookies = relevant
         for cookie in relevant {
             HTTPCookieStorage.shared.setCookie(cookie)
         }
         save(relevant)
-        hasSession = true
-        lastError = ""
-        return true
+        do {
+            _ = try await Cloud189API.shared.listFolder(folderId: "-11", pageNum: 1)
+            hasSession = true
+            lastError = ""
+            return true
+        } catch {
+            hasSession = false
+            lastError = "登录会话无效：\(error.localizedDescription)"
+            return false
+        }
     }
 
     func clear() {
         hasSession = false
+        cookies = []
         clearOldCookies()
         try? FileManager.default.removeItem(at: fileURL)
     }
 
     private func clearOldCookies() {
-        if let cookies = HTTPCookieStorage.shared.cookies {
-            for cookie in cookies where cookie.domain.contains("189.cn") {
+        if let all = HTTPCookieStorage.shared.cookies {
+            for cookie in all where cookie.domain.contains("189.cn") {
                 HTTPCookieStorage.shared.deleteCookie(cookie)
             }
         }
     }
 
-    private func save(_ cookies: [HTTPCookie]) {
-        let list = cookies.map { cookie in
+    private func save(_ list: [HTTPCookie]) {
+        let stored = list.map { cookie in
             StoredCookie(
                 name: cookie.name,
                 value: cookie.value,
@@ -84,7 +97,7 @@ final class SessionStore: ObservableObject {
                 expires: cookie.expiresDate?.timeIntervalSince1970
             )
         }
-        if let data = try? JSONEncoder().encode(list) {
+        if let data = try? JSONEncoder().encode(stored) {
             try? data.write(to: fileURL, options: .atomic)
         }
     }
