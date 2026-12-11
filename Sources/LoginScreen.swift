@@ -7,7 +7,7 @@ struct LoginScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var isReading = false
     @State private var autoTried = false
-    @State private var message = "请登录。登录成功跳到文件列表后会自动读取会话。"
+    @State private var message = "已缩放到整页可见。请用「账号密码」或「短信」登录，登录成功会自动读取。"
 
     var body: some View {
         NavigationStack {
@@ -29,8 +29,8 @@ struct LoginScreen: View {
                         .multilineTextAlignment(.center)
                         .padding(10)
                         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 8))
-                        .padding(.bottom, 20)
                         .padding(.horizontal, 16)
+                        .padding(.bottom, 20)
                 }
                 .overlay {
                     if isReading {
@@ -44,7 +44,10 @@ struct LoginScreen: View {
 
     private func handlePage(_ url: URL) {
         guard !autoTried else { return }
-        guard url.host == "cloud.189.cn", !url.path.contains("login") else { return }
+        let host = url.host ?? ""
+        guard host.contains("189.cn") else { return }
+        guard !url.path.contains("login") else { return }
+        guard url.path.contains("main") else { return }
         autoTried = true
         readCookies(silent: true)
     }
@@ -87,6 +90,8 @@ struct LoginWebView: UIViewRepresentable {
         webView.navigationDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
         webView.customUserAgent = Self.desktopUserAgent
+        webView.scrollView.maximumZoomScale = 3
+        webView.scrollView.minimumZoomScale = 0.25
         if let url = URL(string: "https://cloud.189.cn/web/main/") {
             webView.load(URLRequest(url: url))
         }
@@ -102,9 +107,23 @@ struct LoginWebView: UIViewRepresentable {
             self.onPageFinished = onPageFinished
         }
 
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            applyFitZoom(webView)
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            applyFitZoom(webView)
             if let url = webView.url {
                 onPageFinished(url)
+            }
+        }
+
+        private func applyFitZoom(_ webView: WKWebView) {
+            let width = webView.bounds.width
+            guard width > 10 else { return }
+            let zoom = max(0.25, min(1.0, width / 1280.0))
+            if abs(webView.pageZoom - zoom) > 0.01 {
+                webView.pageZoom = zoom
             }
         }
     }
