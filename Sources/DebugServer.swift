@@ -87,6 +87,7 @@ final class DebugServer {
             "playing": player.current?.displayTitle ?? "",
             "isPlaying": player.isPlaying,
             "error": player.errorMessage ?? "",
+            "stream": player.streamDiagnostics(),
             "sample": library.songs.prefix(20).map { "\($0.displayArtist) - \($0.displayTitle)" }
         ]
         if path.hasPrefix("/songs") {

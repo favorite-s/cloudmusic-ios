@@ -87,7 +87,7 @@ enum Lyrics {
     private static func fetchJSON(_ urlString: String) async -> [String: Any]? {
         guard let url = URL(string: urlString) else { return nil }
         var request = URLRequest(url: url)
-        request.timeoutInterval = 8
+        request.timeoutInterval = 4
         request.setValue("https://music.163.com/", forHTTPHeaderField: "Referer")
         request.setValue(Cloud189API.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("appver=2.9.7", forHTTPHeaderField: "Cookie")

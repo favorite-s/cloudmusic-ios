@@ -11,6 +11,13 @@ final class LibraryStore: ObservableObject {
 
     private let fileURL: URL
 
+    private struct Listing {
+        let id: String
+        let path: String
+        let files: [CloudFileItem]
+        let folders: [CloudFileItem]
+    }
+
     init() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true, attributes: nil)
@@ -37,47 +44,53 @@ final class LibraryStore: ObservableObject {
         var seen = Set<String>()
         var queue: [(id: String, path: String)] = [("-11", "")]
         var visited = 0
+        var pendingSave = 0
 
         while !queue.isEmpty {
-            let current = queue.removeFirst()
-            visited += 1
-            if visited > 2000 {
-                status = "目录太多，已扫描前 2000 个"
-                break
-            }
-            do {
-                var page = 1
-                while page <= 200 {
-                    let result = try await Cloud189API.shared.listFolder(folderId: current.id, pageNum: page)
-                    if result.files.isEmpty && result.folders.isEmpty {
-                        break
+            let batchSize = min(4, queue.count)
+            let batch = Array(queue.prefix(batchSize))
+            queue.removeFirst(batchSize)
+
+            let listings = await withTaskGroup(of: Listing.self) { group -> [Listing] in
+                for entry in batch {
+                    group.addTask {
+                        let result = await LibraryStore.listFolderAll(id: entry.id)
+                        return Listing(id: entry.id, path: entry.path, files: result.0, folders: result.1)
                     }
-                    for file in result.files where AudioSupport.isAudio(file.name) {
-                        let key = String(file.id)
-                        if !seen.contains(key) {
-                            seen.insert(key)
-                            found.append(makeSong(from: file, folderPath: current.path))
-                        }
-                    }
-                    for folder in result.folders {
-                        queue.append((id: String(folder.id), path: current.path + "/" + folder.name))
-                    }
-                    page += 1
                 }
-            } catch let error as CloudAPIError {
-                if case .notLoggedIn = error {
-                    status = "登录已失效，请点右上角头像重新登录"
-                    isScanning = false
-                    return
+                var collected: [Listing] = []
+                for await listing in group {
+                    collected.append(listing)
                 }
-                status = error.localizedDescription
-            } catch {
-                status = error.localizedDescription
+                return collected
             }
+
+            for listing in listings {
+                visited += 1
+                for file in listing.files where AudioSupport.isAudio(file.name) {
+                    let key = String(file.id)
+                    if !seen.contains(key) {
+                        seen.insert(key)
+                        found.append(makeSong(from: file, folderPath: listing.path))
+                    }
+                }
+                for folder in listing.folders {
+                    queue.append((id: String(folder.id), path: listing.path + "/" + folder.name))
+                }
+            }
+
             scannedFolders = visited
             songs = found
             status = "已扫描 \(visited) 个目录，找到 \(found.count) 首"
-            try? await Task.sleep(nanoseconds: 120_000_000)
+            pendingSave += batchSize
+            if pendingSave >= 8 {
+                save()
+                pendingSave = 0
+            }
+            if visited > 4000 {
+                status = "目录太多，已扫描前 4000 个"
+                break
+            }
         }
 
         found.sort { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending }
@@ -89,6 +102,26 @@ final class LibraryStore: ObservableObject {
             status = "扫描完成：\(found.count) 首"
         }
         save()
+    }
+
+    private static func listFolderAll(id: String) async -> ([CloudFileItem], [CloudFileItem]) {
+        var files: [CloudFileItem] = []
+        var folders: [CloudFileItem] = []
+        var page = 1
+        while page <= 80 {
+            do {
+                let result = try await Cloud189API.shared.listFolder(folderId: id, pageNum: page)
+                if result.files.isEmpty && result.folders.isEmpty {
+                    break
+                }
+                files.append(contentsOf: result.files)
+                folders.append(contentsOf: result.folders)
+                page += 1
+            } catch {
+                break
+            }
+        }
+        return (files, folders)
     }
 
     private func makeSong(from file: CloudFileItem, folderPath: String) -> Song {

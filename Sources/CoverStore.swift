@@ -35,7 +35,7 @@ final class CoverStore {
             return nil
         }
         var request = URLRequest(url: url)
-        request.timeoutInterval = 8
+        request.timeoutInterval = 5
         guard let (data, _) = try? await URLSession.shared.data(for: request),
               let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let results = json["results"] as? [[String: Any]],

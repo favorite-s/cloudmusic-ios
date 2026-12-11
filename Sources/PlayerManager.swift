@@ -20,12 +20,30 @@ final class PlayerManager: ObservableObject {
     private var player: AVPlayer?
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
+    private var statusObservation: NSKeyValueObservation?
+    private var streamLoader: StreamLoader?
     private var playlist: [Song] = []
     private var index = 0
     private var isSeeking = false
+    private var lyricsCache: [String: [LyricLine]] = [:]
 
     private init() {
         setupRemoteCommands()
+    }
+
+    func streamDiagnostics() -> [String: Any] {
+        var info: [String: Any] = [:]
+        if let loader = streamLoader {
+            info["status"] = loader.lastStatus
+            info["host"] = loader.sourceHost
+            info["scheme"] = loader.sourceScheme
+            info["error"] = loader.lastError
+        }
+        info["itemStatus"] = player?.currentItem?.status.rawValue ?? -1
+        if let error = player?.currentItem?.error {
+            info["itemError"] = error.localizedDescription
+        }
+        return info
     }
 
     func play(song: Song, playlist songs: [Song]) {
@@ -86,8 +104,8 @@ final class PlayerManager: ObservableObject {
         errorMessage = nil
         progress = 0
         duration = 0
-        cover = nil
-        lyrics = []
+        cover = CoverStore.shared.cached(song.id)
+        lyrics = lyricsCache[song.id] ?? []
         currentLine = -1
         configureAudioSession()
         let fileId = song.id
@@ -108,32 +126,46 @@ final class PlayerManager: ObservableObject {
     }
 
     private func loadMetadata(url: URL, song: Song) async {
-        var lyricText: String?
-        if let head = try? await Cloud189API.shared.headBytes(url: url, count: 262144) {
-            lyricText = Lyrics.embedded(in: head)
+        let headTask = Task<Data?, Never> {
+            try? await Cloud189API.shared.headBytes(url: url, count: 196608)
         }
         let info = await Lyrics.lookup(title: song.title, artist: song.artist)
+        let head = await headTask.value
+
+        var lyricText: String?
+        if let head = head {
+            lyricText = Lyrics.embedded(in: head)
+        }
         if lyricText == nil {
             lyricText = info.lyric
         }
+
         var lines: [LyricLine] = []
         if let text = lyricText {
             lines = Lyrics.parseLRC(text)
         }
-        var image: UIImage?
-        if let coverURL = info.coverURL {
+
+        var image = CoverStore.shared.cached(song.id)
+        if image == nil, let coverURL = info.coverURL {
             image = await CoverStore.shared.image(from: coverURL, key: song.id)
         }
         if image == nil {
             image = await CoverStore.shared.iTunesCover(title: song.title, artist: song.artist, key: song.id)
         }
+
         let finalLines = lines
         let finalImage = image
         DispatchQueue.main.async {
             guard self.current?.id == song.id else { return }
-            self.lyrics = finalLines
-            self.cover = finalImage
-            self.updateLyricsIndex()
+            if !finalLines.isEmpty {
+                self.lyricsCache[song.id] = finalLines
+                self.lyrics = finalLines
+                self.updateLyricsIndex()
+            }
+            if let finalImage = finalImage {
+                self.cover = finalImage
+                self.updateNowPlaying()
+            }
         }
     }
 
@@ -147,16 +179,25 @@ final class PlayerManager: ObservableObject {
             NotificationCenter.default.removeObserver(observer)
             endObserver = nil
         }
+        statusObservation?.invalidate()
+        statusObservation = nil
 
-        let headers: [String: String] = [
-            "User-Agent": Cloud189API.userAgent,
-            "Referer": "https://cloud.189.cn/"
-        ]
-        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        let (asset, loader) = StreamLoader.makeAsset(for: url)
+        streamLoader = loader
         let item = AVPlayerItem(asset: asset)
         let newPlayer = AVPlayer(playerItem: item)
         newPlayer.automaticallyWaitsToMinimizeStalling = true
         player = newPlayer
+
+        statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+            guard item.status == .failed else { return }
+            DispatchQueue.main.async {
+                self?.isLoading = false
+                self?.isPlaying = false
+                self?.errorMessage = item.error?.localizedDescription ?? "播放失败"
+            }
+        }
+
         attachObservers(to: newPlayer, item: item)
         newPlayer.play()
         isPlaying = true
@@ -204,16 +245,16 @@ final class PlayerManager: ObservableObject {
             if currentLine != -1 { currentLine = -1 }
             return
         }
-        var index = -1
+        var found = -1
         for (offset, line) in lyrics.enumerated() {
             if line.time <= progress + 0.2 {
-                index = offset
+                found = offset
             } else {
                 break
             }
         }
-        if index != currentLine {
-            currentLine = index
+        if found != currentLine {
+            currentLine = found
         }
     }
 
