@@ -1,17 +1,22 @@
 import SwiftUI
 import WebKit
 
+final class ZoomState: ObservableObject {
+    @Published var zoomedIn = false
+}
+
 struct LoginScreen: View {
     var onFinish: (Bool) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var isReading = false
     @State private var autoTried = false
-    @State private var message = "已缩放到整页可见。请用「账号密码」或「短信」登录，登录成功会自动读取。"
+    @StateObject private var zoom = ZoomState()
+    @State private var message = "账号密码 / 短信 / 二维码都在。码小点「放大」，用另一台设备扫。"
 
     var body: some View {
         NavigationStack {
-            LoginWebView(onPageFinished: handlePage)
+            LoginWebView(zoom: zoom, onPageFinished: handlePage)
                 .ignoresSafeArea(edges: .bottom)
                 .navigationTitle("登录天翼云盘")
                 .navigationBarTitleDisplayMode(.inline)
@@ -24,13 +29,21 @@ struct LoginScreen: View {
                     }
                 }
                 .overlay(alignment: .bottom) {
-                    Text(message)
-                        .font(.footnote)
-                        .multilineTextAlignment(.center)
-                        .padding(10)
-                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 8))
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 20)
+                    HStack(spacing: 12) {
+                        Text(message)
+                            .font(.footnote)
+                            .multilineTextAlignment(.leading)
+                        Button(zoom.zoomedIn ? "适应" : "放大") {
+                            zoom.zoomedIn.toggle()
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+                    .padding(10)
+                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10))
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 20)
                 }
                 .overlay {
                     if isReading {
@@ -75,12 +88,19 @@ struct LoginScreen: View {
 }
 
 struct LoginWebView: UIViewRepresentable {
+    @ObservedObject var zoom: ZoomState
     var onPageFinished: (URL) -> Void
 
     private static let desktopUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
 
+    static func targetZoom(width: CGFloat, zoomedIn: Bool) -> CGFloat {
+        guard width > 10 else { return 1.0 }
+        let fit = max(0.25, min(1.0, width / 1280.0))
+        return zoomedIn ? 1.0 : fit
+    }
+
     func makeCoordinator() -> Coordinator {
-        Coordinator(onPageFinished: onPageFinished)
+        Coordinator(zoom: zoom, onPageFinished: onPageFinished)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -98,32 +118,29 @@ struct LoginWebView: UIViewRepresentable {
         return webView
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        let target = Self.targetZoom(width: uiView.bounds.width, zoomedIn: zoom.zoomedIn)
+        if abs(uiView.pageZoom - target) > 0.01 {
+            uiView.pageZoom = target
+        }
+    }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
+        private let zoom: ZoomState
         private let onPageFinished: (URL) -> Void
 
-        init(onPageFinished: @escaping (URL) -> Void) {
+        init(zoom: ZoomState, onPageFinished: @escaping (URL) -> Void) {
+            self.zoom = zoom
             self.onPageFinished = onPageFinished
         }
 
-        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-            applyFitZoom(webView)
-        }
-
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            applyFitZoom(webView)
+            let target = LoginWebView.targetZoom(width: webView.bounds.width, zoomedIn: zoom.zoomedIn)
+            if abs(webView.pageZoom - target) > 0.01 {
+                webView.pageZoom = target
+            }
             if let url = webView.url {
                 onPageFinished(url)
-            }
-        }
-
-        private func applyFitZoom(_ webView: WKWebView) {
-            let width = webView.bounds.width
-            guard width > 10 else { return }
-            let zoom = max(0.25, min(1.0, width / 1280.0))
-            if abs(webView.pageZoom - zoom) > 0.01 {
-                webView.pageZoom = zoom
             }
         }
     }
