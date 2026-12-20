@@ -145,8 +145,7 @@ jobs:
           mkdir -p lyric-probe-out
           swiftc -O -parse-as-library \
             -o lyric-probe-out/lyric-probe \
-            Sources/Models.swift Sources/CryptoSupport.swift \
-            Sources/Logic/NameLogic.swift Sources/Logic/LyricsLogic.swift Sources/Logic/LyricMatchLogic.swift \
+            Sources/Models.swift Sources/CryptoSupport.swift Sources/Logic/*.swift \
             Sources/LyricProviders.swift Tools/lyric-probe/main.swift \
             2>&1 | tee lyric-probe-out/compile.log
 
