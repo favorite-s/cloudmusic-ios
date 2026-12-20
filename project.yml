@@ -66,6 +66,7 @@ targets:
     sources:
       - path: Tests
       - path: Sources/Models.swift
+      - path: Sources/CryptoSupport.swift
       - path: Sources/Logic
     settings:
       base:

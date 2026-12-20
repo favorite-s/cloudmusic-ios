@@ -1,5 +1,60 @@
 import XCTest
 
+final class CryptoSupportTests: XCTestCase {
+    private let spkiPEM = """
+    -----BEGIN PUBLIC KEY-----
+    MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsTNSbq4OsZjN+P9l+LQb
+    HcMSYHCmwI/PbbqYLlqSAet8TcHbpssU5aZaj9QgNzJIxYQl26BbcA70oQSzJG/8
+    MOssNSZl4g6wuvJLyhsAx0Cik1A4la3SzrBIF2thOEAxDIjpjZHN62xSHkd/1f/D
+    vtsrXzafMTqoZzIQTsexxkDnvcrFc88UT77VuO+kD95/7eyhBnqufHFvqPwQkgtk
+    r7e1SaXirR9gOF22ZSJ5dopMDC4rZjfG63ysQe+q50yzZ/2YsOVPuu++hSQSFQRv
+    SHVrqx53OSglu2/7bxXJ4FCXzHYveqbi+F1qSEe6PfzARRDueeG/auxbCAV94lWv
+    GQIDAQAB
+    -----END PUBLIC KEY-----
+    """
+
+    func testHashAndHMACVectors() {
+        XCTAssertEqual(CryptoSupport.md5Hex(Data("abc".utf8)), "900150983cd24fb0d6963f7d28e17f72")
+        XCTAssertEqual(CryptoSupport.hmacSHA1Hex(key: "key", text: "The quick brown fox jumps over the lazy dog"),
+                       "de7c9b85b8b78aa6bc8a7a36f70a90701c9db4d9")
+    }
+
+    func testAESECBVector() {
+        let key = Data("0123456789abcdef".utf8)
+        let plain = Data("hello cloudmusic".utf8)
+        guard let out = CryptoSupport.aesECBEncrypt(plain, key: key) else {
+            XCTFail("AES encrypt failed")
+            return
+        }
+        XCTAssertEqual(CryptoSupport.hex(out),
+                       "7e570a478e198315d5bff37330ea05e7377222e061a924c591cd9c27ea163ed4")
+    }
+
+    func testRSAKeyFromSPKIAndEncrypt() {
+        guard let key = CryptoSupport.rsaPublicKey(pem: spkiPEM) else {
+            XCTFail("SPKI public key parse failed")
+            return
+        }
+        let secret = Data("0123456789abcdef01234567".utf8)
+        guard let c1 = CryptoSupport.rsaEncryptPKCS1(secret, publicKey: key),
+              let c2 = CryptoSupport.rsaEncryptPKCS1(secret, publicKey: key) else {
+            XCTFail("RSA encrypt failed")
+            return
+        }
+        XCTAssertEqual(c1.count, 256)
+        XCTAssertEqual(c2.count, 256)
+        // PKCS#1 v1.5 随机填充：两次密文应不相同。
+        XCTAssertNotEqual(c1, c2)
+    }
+
+    func testPercentEncodeDecode() {
+        XCTAssertEqual(CryptoSupport.percentEncode("云盘音乐收藏名单-20261220-103000-123.json"),
+                       "%E4%BA%91%E7%9B%98%E9%9F%B3%E4%B9%90%E6%94%B6%E8%97%8F%E5%90%8D%E5%8D%95-20261220-103000-123.json")
+        XCTAssertEqual(CryptoSupport.percentDecode("x-obs-acl=private%26foo%3Dbar"), "x-obs-acl=private&foo=bar")
+        XCTAssertEqual(CryptoSupport.percentDecode("a+b%20c"), "a+b c")
+    }
+}
+
 final class NameLogicTests: XCTestCase {
     func testCleanRemovesDownloaderSuffix() {
         XCTAssertEqual(SongName.clean("许嵩 - 摄影艺术 [mqms2].mp3"), "许嵩 - 摄影艺术.mp3")

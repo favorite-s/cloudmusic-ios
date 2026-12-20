@@ -93,6 +93,24 @@ enum CryptoSupport {
         return Data(b[(i + 1)..<(i + bitLen)])
     }
 
+    /// 从 PKCS#1 RSAPublicKey 里读模数长度，得到 RSA 位数（2048 / 4096 等）。
+    private static func rsaKeyBits(pkcs1: Data) -> Int? {
+        let b = [UInt8](pkcs1)
+        var i = 0
+        guard i < b.count, b[i] == 0x30 else { return nil }
+        i += 1
+        guard let outerLen = readASN1Length(b, &i), i + outerLen <= b.count else { return nil }
+        guard i < b.count, b[i] == 0x02 else { return nil }
+        i += 1
+        guard let modLen = readASN1Length(b, &i), i + modLen <= b.count else { return nil }
+        var start = i
+        var end = i + modLen
+        while start < end && b[start] == 0x00 { start += 1 }
+        let bytes = end - start
+        guard bytes > 0 else { return nil }
+        return bytes * 8
+    }
+
     static func rsaPublicKey(pem: String) -> SecKey? {
         var s = pem.replacingOccurrences(of: "\r", with: "")
         for marker in ["-----BEGIN PUBLIC KEY-----", "-----END PUBLIC KEY-----",
@@ -103,10 +121,12 @@ enum CryptoSupport {
         guard let der = Data(base64Encoded: b64) else { return nil }
         var pkcs1 = der
         if let stripped = extractPKCS1(fromSPKI: der) { pkcs1 = stripped }
-        let attrs: [String: Any] = [
+        let bits = rsaKeyBits(pkcs1: pkcs1)
+        var attrs: [String: Any] = [
             kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
             kSecAttrKeyClass as String: kSecAttrKeyClassPublic
         ]
+        if let bits { attrs[kSecAttrKeySizeInBits as String] = bits }
         var error: Unmanaged<CFError>?
         guard let key = SecKeyCreateWithData(pkcs1 as CFData, attrs as CFDictionary, &error) else {
             return nil
