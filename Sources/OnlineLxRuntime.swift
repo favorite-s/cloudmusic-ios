@@ -554,7 +554,9 @@ final class LxScriptInstance {
 
     // MARK: - Host blocks
 
-    private func expose(_ name: String, _ block: Any) {
+    // 必须是泛型 T：如果参数写成 Any，unsafeBitCast(Any -> AnyObject) 会重解释 existential
+    // 容器而不是 block 对象，JSC 收到非法对象会在 setObject 时 SIGTRAP。
+    private func expose<T>(_ name: String, _ block: T) {
         context?.setObject(unsafeBitCast(block, to: AnyObject.self), forKeyedSubscript: name as NSString)
     }
 
