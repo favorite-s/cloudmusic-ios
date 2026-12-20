@@ -129,3 +129,40 @@ jobs:
           name: lx-probe-report
           path: lx-probe-out
           if-no-files-found: ignore
+
+  lyric-probe:
+    # 仅手动 dispatch 时跑：真实四来源歌词搜索 + 自动匹配综合打分探针（不改发布流程）。
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compile lyric probe
+        run: |
+          set -o pipefail
+          mkdir -p lyric-probe-out
+          swiftc -O -parse-as-library \
+            -o lyric-probe-out/lyric-probe \
+            Sources/Models.swift Sources/CryptoSupport.swift \
+            Sources/Logic/NameLogic.swift Sources/Logic/LyricsLogic.swift Sources/Logic/LyricMatchLogic.swift \
+            Sources/LyricProviders.swift Tools/lyric-probe/main.swift \
+            2>&1 | tee lyric-probe-out/compile.log
+
+      - name: Run lyric search + auto match probe
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          set +e
+          ./lyric-probe-out/lyric-probe lyric-probe-out/report.json 2>&1 | tee lyric-probe-out/run.log
+          echo "probe exit: ${PIPESTATUS[0]}" | tee -a lyric-probe-out/run.log
+          ls -la lyric-probe-out | tee -a lyric-probe-out/run.log
+
+      - name: Upload lyric probe report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lyric-probe-report
+          path: lyric-probe-out
+          if-no-files-found: ignore
