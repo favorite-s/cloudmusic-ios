@@ -143,7 +143,7 @@ struct LyricSearchView: View {
                     .font(.system(size: 11.5))
                     .foregroundStyle(C.dim)
                 Spacer(minLength: 0)
-                Text("按时长接近度排序")
+                Text("按歌名 / 歌手 / 版本 / 时长综合排序")
                     .font(.system(size: 11))
                     .foregroundStyle(C.dim)
             }
@@ -350,6 +350,7 @@ private struct LyricPreviewCard: View {
 
     @State private var lines: [LyricLine] = []
 
+    /// 2.3.5：四来源都带真实时长时优先用真实时长；否则退回最后一句时间。
     private var endTime: Double { item.duration ?? item.endTime }
     private var diff: Double {
         guard targetDuration > 1 else { return 0 }
@@ -397,16 +398,17 @@ private struct LyricPreviewCard: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                Text("结尾 \(Format.time(item.endTime))")
+                Text(item.duration != nil ? "时长 \(Format.time(item.duration ?? item.endTime))"
+                                          : "结尾 \(Format.time(item.endTime))")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(C.sub)
                     .monospacedDigit()
             }
             Divider().overlay(C.border.opacity(0.55))
 
-            // 大卡片实时预览：当前播放行高亮 + 自动滚到中间（0.5s 刷新，与 Android 一致）。
+            // 大卡片实时预览：当前播放行高亮 + 自动滚到中间（0.25s 刷新，足够跟手且不重算整卡）。
             ScrollViewReader { proxy in
-                TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
                     let at = highlightIndex
                     ScrollView(showsIndicators: false) {
                         VStack(alignment: .leading, spacing: 7) {

@@ -282,12 +282,105 @@ final class LyricsLogicTests: XCTestCase {
         XCTAssertEqual(LyricsLogic.index(at: 99, lines: lines), 2)
         XCTAssertEqual(LyricsLogic.sweepProgress(at: 2.5, index: 0, lines: lines, duration: 20), 0.5, accuracy: 0.001)
         XCTAssertEqual(LyricsLogic.sweepProgress(at: 20, index: 2, lines: lines, duration: 20), 1.0, accuracy: 0.001)
+        // 2.3.5 对齐 Android：最后一句固定 4 秒扫完（不再用整首歌时长当 span）。
+        XCTAssertEqual(LyricsLogic.sweepProgress(at: 11.0, index: 2, lines: lines, duration: 20), 0.5, accuracy: 0.001)
+        XCTAssertEqual(LyricsLogic.sweepProgress(at: 13.0, index: 2, lines: lines, duration: 20), 1.0, accuracy: 0.001)
     }
 
     func testUsable() {
         XCTAssertTrue(LyricsLogic.usable("[00:01.00]a\n[00:02.00]b"))
         XCTAssertFalse(LyricsLogic.usable("没有时间标签的歌词"))
         XCTAssertFalse(LyricsLogic.usable("[00:01.00]只有一句"))
+    }
+}
+
+final class LyricMatchLogicTests: XCTestCase {
+    func testExactStudioBeatsLiveAndWrongArtist() {
+        let studio = LyricMatchLogic.score(
+            targetTitle: "晴天", targetArtist: "周杰伦", targetDuration: 269,
+            candidateTitle: "晴天", candidateArtist: "周杰伦",
+            candidateDuration: 269, candidateEndTime: 265)
+        XCTAssertEqual(studio.total, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(studio.title, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(studio.artist, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(studio.version, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(studio.duration, 1.0, accuracy: 0.0001)
+
+        let live = LyricMatchLogic.score(
+            targetTitle: "晴天", targetArtist: "周杰伦", targetDuration: 269,
+            candidateTitle: "晴天 (Live)", candidateArtist: "周杰伦",
+            candidateDuration: 269, candidateEndTime: 265)
+        XCTAssertGreaterThan(studio.total, live.total)
+        XCTAssertLessThan(live.version, 0.5)
+
+        let wrongArtist = LyricMatchLogic.score(
+            targetTitle: "晴天", targetArtist: "周杰伦", targetDuration: 269,
+            candidateTitle: "晴天", candidateArtist: "翻唱歌手",
+            candidateDuration: 269, candidateEndTime: 265)
+        XCTAssertEqual(wrongArtist.artist, 0.12, accuracy: 0.001)
+        XCTAssertGreaterThan(studio.total, wrongArtist.total)
+        XCTAssertGreaterThan(studio.total, live.total)
+    }
+
+    func testTargetLivePrefersLiveVersion() {
+        let targetLive = LyricMatchLogic.score(
+            targetTitle: "晴天 (Live)", targetArtist: "周杰伦", targetDuration: 269,
+            candidateTitle: "晴天 (Live)", candidateArtist: "周杰伦",
+            candidateDuration: 269, candidateEndTime: 265)
+        XCTAssertEqual(targetLive.version, 1.0, accuracy: 0.0001)
+        let studio = LyricMatchLogic.score(
+            targetTitle: "晴天 (Live)", targetArtist: "周杰伦", targetDuration: 269,
+            candidateTitle: "晴天", candidateArtist: "周杰伦",
+            candidateDuration: 269, candidateEndTime: 265)
+        XCTAssertLessThan(studio.version, targetLive.version)
+        XCTAssertGreaterThan(targetLive.total, studio.total)
+        // 现场版 与 现场版 的不同写法视为同一版本
+        XCTAssertEqual(LyricMatchLogic.versionScore(target: "晴天 (Live)", candidate: "晴天 现场版"), 1.0, accuracy: 0.0001)
+    }
+
+    func testDurationRealAndEndTimeFallback() {
+        let exact = LyricMatchLogic.score(
+            targetTitle: "晴天", targetArtist: "周杰伦", targetDuration: 269,
+            candidateTitle: "晴天", candidateArtist: "周杰伦",
+            candidateDuration: 269, candidateEndTime: 265)
+        let far = LyricMatchLogic.score(
+            targetTitle: "晴天", targetArtist: "周杰伦", targetDuration: 269,
+            candidateTitle: "晴天", candidateArtist: "周杰伦",
+            candidateDuration: 300, candidateEndTime: 295)
+        XCTAssertLessThan(far.duration, 0.2)
+        XCTAssertGreaterThan(exact.total, far.total)
+
+        // 没有真实时长时退回最后一句时间：留 4 秒尾巴余量，仍应判为接近
+        let endOnly = LyricMatchLogic.score(
+            targetTitle: "晴天", targetArtist: "周杰伦", targetDuration: 269,
+            candidateTitle: "晴天", candidateArtist: "周杰伦",
+            candidateDuration: nil, candidateEndTime: 265)
+        XCTAssertGreaterThan(endOnly.duration, 0.9)
+        // 目标时长未知时不做惩罚
+        let unknown = LyricMatchLogic.score(
+            targetTitle: "晴天", targetArtist: "周杰伦", targetDuration: 0,
+            candidateTitle: "晴天", candidateArtist: "周杰伦",
+            candidateDuration: nil, candidateEndTime: 265)
+        XCTAssertEqual(unknown.duration, 1.0, accuracy: 0.0001)
+    }
+
+    func testTitleArtistVersionHelpers() {
+        XCTAssertEqual(LyricMatchLogic.titleScore(target: "晴天", candidate: "晴天 (Live)"), 1.0, accuracy: 0.0001)
+        XCTAssertEqual(LyricMatchLogic.titleScore(target: "七里香", candidate: "七里香 "), 1.0, accuracy: 0.0001)
+        XCTAssertGreaterThan(LyricMatchLogic.titleScore(target: "晴天", candidate: "晴天"),
+                             LyricMatchLogic.titleScore(target: "晴天", candidate: "雨天"))
+        XCTAssertEqual(LyricMatchLogic.artistScore(target: "金志文&汤晓菲", candidate: "金志文、汤晓菲"), 1.0, accuracy: 0.0001)
+        XCTAssertGreaterThan(LyricMatchLogic.artistScore(target: "许嵩", candidate: "许嵩/周杰伦"), 0.8)
+        XCTAssertEqual(LyricMatchLogic.versionTokens("晴天 (Live)"), ["live"])
+        XCTAssertEqual(LyricMatchLogic.versionTokens("晴天 现场版"), ["live"])
+        XCTAssertTrue(LyricMatchLogic.versionTokens("晴天 伴奏").contains("instrumental"))
+    }
+
+    func testLyricTextKeyIgnoresTimestampsAndWhitespace() {
+        let a = LyricMatchLogic.lyricTextKey("[00:01.00]你 好\n[00:02.50]世界")
+        let b = LyricMatchLogic.lyricTextKey("[ar:测试]\n[00:01.40]你好\n[00:03.00]世界")
+        XCTAssertEqual(a, b)
+        XCTAssertNotEqual(a, LyricMatchLogic.lyricTextKey("[00:01.00]你好\n[00:02.00]再见"))
     }
 }
 

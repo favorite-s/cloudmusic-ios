@@ -360,11 +360,10 @@ extension AppModel {
                 self?.handleItemStatus(item, gen: gen)
             }
         }
-        // 0.25s 一次（2.1.0 曾改成 0.1s）：扫光已由 SmoothKaraokeText 的 TimelineView 做帧级外推，
-        // 不依赖这个频率；0.1s 会让 AppModel（单一 EnvironmentObject）每 0.1s 失效，
-        // 导致 671 首列表 / 整页设置跟着重算 —— 真机点设置 / 上下滑发卡的主因之一。
-        // 播放页内仍每 tick 发布（0.25s），列表 / 设置页按 handleTick 再降频到 0.5s / 0.75s。
-        let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
+        // 2.3.5：观察器频率对齐 Android 歌词循环的 60ms —— 但 handleTick 里 progress 仍按页面降频发布
+        //（播放页 0.25s 一次 + 换行当拍强制一次；列表 1.0s；设置前台冻结）。
+        // 所以高频 tick 只用来“卡准换行”，不会让整个 AppModel 16Hz 失效（旧版 0.1s 的卡顿根因已由发布节流隔离）。
+        let interval = CMTime(seconds: 0.06, preferredTimescale: 600)
         timeObserver = p.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             Task { @MainActor [weak self] in
                 self?.handleTick(time, gen: gen)
@@ -434,28 +433,42 @@ extension AppModel {
         if isPreparing || startSeekPending { return }
         let sec = time.seconds
         if sec.isFinite, sec >= 0 {
-            if abs(sec - progress) > 0.05 {
+            let now = Date().timeIntervalSince1970
+            let offsetSec = Double(lyricOffsetMs) / 1000.0
+            // 2.3.5 对齐 Android PlayerActivity 的 60ms 歌词循环：
+            // 播放页可见时，每 tick 用“此刻真实播放位置 + 偏移”判断换行（不再等 0.25s 的 progress 发布），
+            // 换行当拍强制发布一次 progress 作为新的扫光锚点 —— 换行/扫光起算最多晚约 60ms（旧版最晚 250ms）。
+            var lineChanged = false
+            if isPlayerPresented {
+                let idx = LyricsLogic.index(at: sec + offsetSec, lines: lyrics)
+                if idx != currentLine {
+                    currentLine = idx
+                    lineChanged = true
+                    updateNowPlayingInfo()
+                }
+            }
+            if abs(sec - progress) > 0.05 || (isPlayerPresented && lineChanged) {
                 // 性能：progress 是 @Published（AppModel 是 EnvironmentObject），每发布一次会让
                 // 整个 SettingsView / 列表重算。
                 // 2.3.3：设置页在前台时 **完全不发布** progress（设置页无 PlayerBar；滚动不再被每秒重算打断）。
                 // 设置页退后台/锁屏时 appIsActive=false → 恢复 0.25s 发布，锁屏歌词照常更新。
-                // 列表页 1.0s 发布（底栏扫光 TimelineView 外推 ≤1.15s 仍连续）；播放页 0.25s 跟手。
+                // 列表页 1.0s 发布（底栏歌词视图每帧自己换行 + 扫光，不再等 progress）；播放页 0.25s 跟手。
                 let settingsForeground = page == .settings && appIsActive
-                let now = Date().timeIntervalSince1970
                 // 2.3.4：列表正在被拖动 / 滚动 / 左右翻页（libraryPager 被动 DragGesture）时暂停发布，
                 // 避免每 1s 的页体重算恰好撞上原生分页动画；松手 0.65s 后自动恢复。
                 let dragSuppressed = !isPlayerPresented && now < interactionSuppressUntil
                 if !settingsForeground, !dragSuppressed {
-                    let minInterval: TimeInterval = isPlayerPresented ? 0 : (page == .settings ? 0.25 : 1.0)
-                    if now - lastProgressPublishAt >= minInterval {
+                    let minInterval: TimeInterval = isPlayerPresented ? 0.25 : (page == .settings ? 0.25 : 1.0)
+                    let forceLinePublish = isPlayerPresented && lineChanged
+                    if forceLinePublish || now - lastProgressPublishAt >= minInterval {
                         lastProgressPublishAt = now
                         progress = sec
-                        updateCurrentLine()
+                        if !isPlayerPresented { updateCurrentLine() }
                     }
                 }
             }
             playbackSaveCounter += 1
-            if playbackSaveCounter >= 4 {   // 0.25s × 4 ≈ 1s 落盘
+            if playbackSaveCounter >= 17 {   // 60ms × 17 ≈ 1s 落盘
                 playbackSaveCounter = 0
                 savePlaybackState()
             }

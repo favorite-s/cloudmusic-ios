@@ -27,6 +27,33 @@ extension AppModel {
         return Date().timeIntervalSince(date) < 30 * 24 * 3600
     }
 
+    // MARK: - 自动歌词匹配升级（2.3.5：四源综合打分）
+
+    /// 旧的自动歌词缓存是按“只比结尾时间”选的；新版本第一次播到旧缓存时后台重排一次，
+    /// 页面先显示旧词不空白；成功后覆盖 auto 缓存并标记。手动 selected/chosen 永不覆盖。
+    private static let lyricMatcherVersion = 2
+
+    private func matcherVersionKey(_ songId: String) -> String { "lyricMatcher.v\(Self.lyricMatcherVersion).\(songId)" }
+    private func matcherAttemptKey(_ songId: String) -> String { "lyricMatcher.attempt.\(songId)" }
+
+    private func needsLyricMatcherUpgrade(_ songId: String) -> Bool {
+        let d = UserDefaults.standard
+        if d.integer(forKey: matcherVersionKey(songId)) >= Self.lyricMatcherVersion { return false }
+        let last = d.double(forKey: matcherAttemptKey(songId))
+        // 失败后 10 分钟内不反复联网重试；下次打开/切歌再试。
+        return last <= 0 || Date().timeIntervalSince1970 - last > 600
+    }
+
+    private func markLyricMatcherAttempt(_ songId: String) {
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: matcherAttemptKey(songId))
+    }
+
+    private func markLyricMatcherUpgraded(_ songId: String) {
+        let d = UserDefaults.standard
+        d.set(Self.lyricMatcherVersion, forKey: matcherVersionKey(songId))
+        d.removeObject(forKey: matcherAttemptKey(songId))
+    }
+
     // MARK: - Device-local lyrics layer (downloaded / imported local music)
 
     /// 设备级歌词的自动歌词缓存 30 天新鲜度（与账号 meta 缓存一致）。
@@ -118,15 +145,17 @@ extension AppModel {
             }
             guard self.isDeviceOwnedSong(song) else { return }
             if self.deviceLyrics.chosen[song.id] == nil && self.deviceLyrics.auto[song.id] == nil {
-                self.deviceLyrics.auto[song.id] = LyricRecord(id: song.id, text: best.lyric, updatedAt: nowMillis())
+                let text = best.result.lyric
+                self.deviceLyrics.auto[song.id] = LyricRecord(id: song.id, text: text, updatedAt: nowMillis())
                 self.saveDeviceLyrics()
-                self.writeLyricSidecar(for: song, text: best.lyric)
+                self.writeLyricSidecar(for: song, text: text)
+                self.markLyricMatcherUpgraded(song.id)
                 if self.currentSong?.id == song.id, self.lyrics.isEmpty {
-                    self.lyrics = LyricsLogic.parse(best.lyric)
+                    self.lyrics = LyricsLogic.parse(text)
                     self.currentLine = -1
                     self.updateCurrentLine(force: true)
                 }
-                DiagLog.log("lyric", "download auto ok \(song.name) source=\(best.source)")
+                DiagLog.log("lyric", "download auto ok \(song.name) source=\(best.result.source) score=\(String(format: "%.2f", best.score.total))")
             }
         }
     }
@@ -157,7 +186,15 @@ extension AppModel {
                 lyricsLoading = false
                 updateCurrentLine(force: true)
                 DiagLog.log("lyric", "device auto hit \(song.name) lines=\(lyrics.count) fresh=\(deviceAutoIsFresh(auto))")
-                if deviceAutoIsFresh(auto) { return }
+                if deviceAutoIsFresh(auto) {
+                    if needsLyricMatcherUpgrade(song.id) {
+                        markLyricMatcherAttempt(song.id)
+                        lyricsLoading = true
+                        lyricsMessage = ""
+                        fetchAutoLyric(song: song, gen: gen)
+                    }
+                    return
+                }
                 lyricsLoading = true
                 lyricsMessage = ""
                 fetchAutoLyric(song: song, gen: gen)
@@ -187,7 +224,16 @@ extension AppModel {
             lyricsLoading = false
             updateCurrentLine(force: true)
             DiagLog.log("lyric", "cache hit \(song.name) lines=\(lyrics.count) fresh=\(autoLyricIsFresh(song.id))")
-            if autoLyricIsFresh(song.id) { return }
+            if autoLyricIsFresh(song.id) {
+                if needsLyricMatcherUpgrade(song.id) {
+                    // 旧版“只按时长”缓存 → 后台用 四源综合打分 重排；先显示旧词，成功后无缝替换。
+                    markLyricMatcherAttempt(song.id)
+                    lyricsLoading = true
+                    lyricsMessage = ""
+                    fetchAutoLyric(song: song, gen: gen)
+                }
+                return
+            }
             lyricsLoading = true
             lyricsMessage = ""
             fetchAutoLyric(song: song, gen: gen)
@@ -251,13 +297,15 @@ extension AppModel {
             let best = await LyricProviders.fetchBest(title: title, artist: artist, duration: duration)
             guard gen == self.lyricLoadGeneration, self.currentSong?.id == song.id else { return }
             if let best {
-                self.storeAutoLyric(best.lyric, for: song)
-                self.lyrics = LyricsLogic.parse(best.lyric)
+                let text = best.result.lyric
+                self.storeAutoLyric(text, for: song)
+                self.markLyricMatcherUpgraded(song.id)
+                self.lyrics = LyricsLogic.parse(text)
                 self.currentLine = -1
                 self.lyricsLoading = false
                 self.lyricsMessage = ""
                 self.updateCurrentLine(force: true)
-                DiagLog.log("lyric", "auto ok \(song.name) source=\(best.source) lines=\(self.lyrics.count)")
+                DiagLog.log("lyric", "auto ok \(song.name) source=\(best.result.source) score=\(String(format: "%.2f", best.score.total)) lines=\(self.lyrics.count)")
             } else {
                 self.lyricsLoading = false
                 if self.lyrics.isEmpty { self.lyricsMessage = "没找到歌词，可点「换歌词」再搜" }

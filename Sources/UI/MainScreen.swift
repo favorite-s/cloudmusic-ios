@@ -1059,21 +1059,12 @@ struct PlayerBar: View {
     @ViewBuilder
     private func barLyric(_ song: Song) -> some View {
         let time = model.progress + Double(model.lyricOffsetMs) / 1000.0
-        let idx = LyricsLogic.index(at: time, lines: model.lyrics)
-        if idx >= 0, idx < model.lyrics.count {
-            SmoothKaraokeText(text: model.lyrics[idx].text, lineIndex: idx,
-                              lines: model.lyrics, time: time, duration: model.duration,
+        if !model.lyrics.isEmpty {
+            // 2.3.5：底栏当前行 + 扫光每帧自己算（不再等 1.0s 的 progress 发布才换行）。
+            SmoothKaraokeLine(lines: model.lyrics, time: time, duration: model.duration,
                               isPlaying: model.isPlaying,
                               active: lyricColor, base: C.sub.opacity(0.75),
                               font: .system(size: 12, weight: .medium), lineLimit: 1)
-                .minimumScaleFactor(0.78)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else if let first = model.lyrics.first {
-            // 还没唱到第一句：显示第一句（Android 的 upcoming 行）。
-            Text(first.text)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(C.sub)
-                .lineLimit(1)
                 .minimumScaleFactor(0.78)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {

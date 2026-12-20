@@ -115,7 +115,9 @@ enum LyricsLogic {
         if index + 1 < lines.count {
             next = lines[index + 1].time
         } else {
-            next = max(duration, start + 5.0)
+            // 对齐 Android PlayerActivity.paintKaraoke：最后一句固定按 4 秒扫完
+            // （旧实现用整首歌时长当 span，尾奏长时最后一句会扫得比 Android 慢很多）。
+            next = start + 4.0
         }
         let span = next - start
         if span <= 0.05 { return 1.0 }
