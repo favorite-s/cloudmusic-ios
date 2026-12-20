@@ -56,4 +56,5 @@
 
 - 已对齐：设备歌曲（下载/本地导入/在线试听）歌词/偏移/chosen 只设备层；账号同步本地行/远端行均过滤；收藏跟账号；下载只补空迁移；`mergeSameName` 默认 true，显式 false 保留；整理后缀规则同 Android 9.19.11 / PC；9277 无特判。
 - Android 9.19.11 真机：pinyin 搜 daojiangxing 唯一「盗将行」；dd 搜 `297455656`；9277 正常；曲库 668；单测 4/4。
+- Android 9.19.12（1033，4,822,845 B，SHA-256 `C3D08066D7005083E0ECA051A4D73F771AE4D73E02D18D01499D5C83401BE860`）也已完成设备歌曲隔离并真机验证：设备 524631 加 offset → device `.off=500`、account `.off` 无、dirty=false；换歌词只改 device chosen；远端含设备 id 行不覆盖设备层；上传共享 60 lyrics/15 offsets 不含 524631/423831/925091/local:；收藏仍账号、mergeSameName 默认 true、schema 未改。iOS 2.3.7 的实现与本条一致（本地/上传 state + applyRemote 过滤、设备只读设备层、只补空迁移）；待用户真机复测。
 - iOS 2.3.7 待用户装真机验证上面 1–4；不发布 / 不改 schema。
