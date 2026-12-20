@@ -79,7 +79,7 @@ enum SongName {
         if let artist = song.artist, let title = song.title,
            !artist.isEmpty || !title.isEmpty {
             if !title.isEmpty {
-                return (artist.isEmpty ? "未知歌手" : artist, title)
+                return (artist.isEmpty ? "未知歌手" : artist, stripUploadTimestamp(title))
             }
         }
         return split(song.name)
@@ -88,7 +88,7 @@ enum SongName {
     static func displayTitle(_ song: Song, organize: Bool) -> String {
         let pair = of(song, organize: organize)
         if pair.title.isEmpty { return song.name }
-        return pair.title
+        return organize ? stripUploadTimestamp(pair.title) : pair.title
     }
 
     static func displayArtist(_ song: Song, organize: Bool) -> String {
@@ -100,6 +100,34 @@ enum SongName {
         "\\s*[（(\\[【][^（()）\\[\\]【】]*[）)\\]】]\\s*$"
     private static let versionSuffix =
         "(?i)(?:\\s+|\\s*[-－—]\\s*)(live|现场版?|演唱会版?|伴奏|纯音乐|dj版?|remix|混音|铃声版?|完整版|正式版|电视版|电影版|acoustic|instrumental|karaoke|翻唱|女声版|男声版|粤语版|国语版)\\s*$"
+    /// 云盘同名上传自动加的时间戳：`_20190730_220150` / `_20190814_011654` / 仅日期 `_20190730`。
+    /// 与 Android 对齐后的口径：必须有下划线/空白前缀 + 合法日期，时间可选；不碰普通数字年份。
+    private static let uploadTimestampSuffix =
+        "(?i)[_\\s]+((?:19|20)\\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\\d|3[01])(?:[_\\s]?([01]\\d)([0-5]\\d)([0-5]\\d))?$"
+
+    /// 去掉云盘给同名文件加的**上传时间戳**后缀（只认「日期+时分秒」且数值合法、前面有分隔符；
+    /// 不会动「1984」「2002年的第一场雪」「7 Years」这类正常歌名）。
+    /// Android 旧版 SongName.versionBase 没有处理这个，导致同名文件带 `_20190730_220150` 时各占一行；
+    /// iOS 2.3.6 起合并同名时把这类时间戳视为同一首（显示标题也去掉后缀）。
+    static func stripUploadTimestamp(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 快速路径：没有 "数字结尾" 的标题（99% 的歌）直接返回，避免搜索过滤时对 1000+ 首逐个跑正则。
+        guard let last = trimmed.last, last.isNumber else { return trimmed }
+        guard let re = try? NSRegularExpression(pattern: uploadTimestampSuffix) else { return trimmed }
+        let ns = trimmed as NSString
+        guard let m = re.firstMatch(in: trimmed, range: NSRange(location: 0, length: ns.length)) else { return trimmed }
+        func val(_ index: Int) -> Int {
+            guard index < m.numberOfRanges, m.range(at: index).location != NSNotFound else { return -1 }
+            return Int(ns.substring(with: m.range(at: index))) ?? -1
+        }
+        let year = val(1), month = val(2), day = val(3)
+        let hasTime = m.range(at: 4).location != NSNotFound
+        let hour = hasTime ? val(4) : 0, minute = hasTime ? val(5) : 0, second = hasTime ? val(6) : 0
+        guard (1970...2099).contains(year), (1...12).contains(month), (1...31).contains(day),
+              (0...23).contains(hour), (0...59).contains(minute), (0...59).contains(second) else { return trimmed }
+        let result = ns.substring(to: m.range.location).trimmingCharacters(in: .whitespacesAndNewlines)
+        return result.isEmpty ? trimmed : result
+    }
 
     /// 合并同名歌曲时用的“基础歌名”：去掉末尾括号版本说明与 Live/DJ 等版本词。
     static func versionBase(_ title: String) -> String {
@@ -108,6 +136,7 @@ enum SongName {
         var guardCount = 0
         while !s.isEmpty && guardCount < 8 {
             let prev = s
+            s = stripUploadTimestamp(s).trimmingCharacters(in: .whitespacesAndNewlines)
             s = replacing(bracketSuffix, in: s, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
             s = replacing(versionSuffix, in: s, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
             guardCount += 1

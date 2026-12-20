@@ -87,6 +87,42 @@ final class NameLogicTests: XCTestCase {
         XCTAssertEqual(SongName.versionBase("(Live)"), "(Live)")
     }
 
+    func testUploadTimestampSuffixStripsAndMerges() {
+        // 云盘同名上传自动加的时间戳：_YYYYMMDD_HHMMSS 与 _YYYYMMDD；只剥结尾、需合法日期。
+        XCTAssertEqual(SongName.stripUploadTimestamp("盗将行_20190730_220150"), "盗将行")
+        XCTAssertEqual(SongName.stripUploadTimestamp("盗将行_20190814_011654"), "盗将行")
+        XCTAssertEqual(SongName.stripUploadTimestamp("盗将行_20190730"), "盗将行")
+        XCTAssertEqual(SongName.stripUploadTimestamp("盗将行 (Live)_20190730_220150"), "盗将行 (Live)")
+        XCTAssertEqual(SongName.versionBase("盗将行 (Live)_20190730_220150"), "盗将行")
+        XCTAssertEqual(SongName.versionBase("盗将行_20190730_220150"), "盗将行")
+        // 不误伤正常歌名 / 非日期数字
+        XCTAssertEqual(SongName.stripUploadTimestamp("2002年的第一场雪"), "2002年的第一场雪")
+        XCTAssertEqual(SongName.stripUploadTimestamp("1984"), "1984")
+        XCTAssertEqual(SongName.stripUploadTimestamp("Track_2019"), "Track_2019")
+        XCTAssertEqual(SongName.stripUploadTimestamp("Song_20241399"), "Song_20241399")
+
+        let songs = [
+            Song(id: "base", name: "花粥 马雨阳 - 盗将行.flac", size: 20_791_210,
+                 artist: "花粥 马雨阳", title: "盗将行"),
+            Song(id: "ts1", name: "花粥 马雨阳 - 盗将行_20190730_220150.flac", size: 20_791_210,
+                 artist: "花粥 马雨阳", title: "盗将行_20190730_220150"),
+            Song(id: "ts2", name: "花粥 马雨阳 - 盗将行_20190814_011654.flac", size: 20_791_210,
+                 artist: "花粥 马雨阳", title: "盗将行_20190814_011654")
+        ]
+        XCTAssertEqual(SongName.displayTitle(songs[1], organize: true), "盗将行")
+        XCTAssertEqual(LibraryOrganizer.titleKey(songs[1], organize: true),
+                       LibraryOrganizer.titleKey(songs[0], organize: true))
+        let mergeOn = LibraryOrganizer.buildPlan(songs: songs, favoriteIds: [], organize: true,
+                                                  mergeSameName: true, sortMode: 0)
+        XCTAssertEqual(mergeOn.local.count, 1)
+        // 合并关闭、自动整理开：同大小差 <0.5MB 也归一组（与 Android 一致）
+        let mergeOff = LibraryOrganizer.buildPlan(songs: songs, favoriteIds: [], organize: true,
+                                                   mergeSameName: false, sortMode: 0)
+        XCTAssertEqual(mergeOff.local.count, 1)
+        // 自动整理关闭：按原始文件名保留 3 首，显示原始带时间戳标题
+        XCTAssertEqual(SongName.displayTitle(songs[1], organize: false), "盗将行_20190730_220150")
+    }
+
     func testNonMusic() {
         XCTAssertTrue(SongName.isNonMusic("英语听力 第3讲.mp3"))
         XCTAssertTrue(SongName.isNonMusic("睡前故事 第12集.mp3"))

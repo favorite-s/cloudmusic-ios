@@ -33,8 +33,8 @@ struct ExportedFile: Identifiable {
 final class AppModel: ObservableObject {
     static let shared = AppModel()
 
-    static let appVersion = "2.3.5"
-    static let appBuild = "50"
+    static let appVersion = "2.3.6"
+    static let appBuild = "51"
 
     // MARK: Auth
     @Published var authState: AuthState = .checking
@@ -52,8 +52,9 @@ final class AppModel: ObservableObject {
     @Published var page: AppPage = .library
     @Published var libraryTab: LibraryTab = .local
     @Published var searchText: String = "" {
-        // 设置页不显示列表：清搜索词不触发 rebuild（改为标记 dirty，返回时按需重建）。
-        didSet { if oldValue != searchText, page != .settings { rebuildDisplay() } }
+        // 2.3.6：搜索只重新过滤预建好的 base 列表，不再 buildPlan / 收藏匹配 / 扫描整理。
+        // 设置页不显示列表：清搜索词不触发过滤（改为标记 dirty，返回时按需重建）。
+        didSet { if oldValue != searchText, page != .settings { applySearchFilter() } }
     }
     @Published var isDrawerOpen = false
     @Published var isPlayerPresented = false
@@ -89,6 +90,13 @@ final class AppModel: ObservableObject {
     @Published var libraryFavoriteTotal = 0
     @Published var libraryLocalSubtitle = ""
     @Published var libraryFavoriteSubtitle = ""
+    /// 未过滤的 base 列表（搜索只过滤这些；输入法 / 搜索切换不再重建 plan）。
+    var libraryLocalBase: [Song] = []
+    var libraryFavoriteBase: [Song] = []
+    var libraryLocalBaseSubtitle = ""
+    var libraryFavoriteBaseSubtitle = ""
+    var displayBaseSongs: [Song] = []
+    var displayBaseSubtitle = ""
     /// 在设置页期间是否有影响列表的改动（排序/合并/收藏/删除/搜索词等）；没有则从设置返回可复用缓存，不 rebuildDisplay。
     var displayDirtyWhileSettings = false
     /// 2.3.4：页面切换过渡方向（前进从右进 / 返回从左进）与轻量方向过渡。
@@ -746,7 +754,6 @@ final class AppModel: ObservableObject {
         // 2.3.2（对齐 Android ViewPager2 的预建双页）：云盘音乐 / 我喜欢的 两个列表一次算好，
         // 左右滑与点 tab 都不再 rebuildDisplay / buildPlan —— 只换引用（TabView.page 原生翻页）。
         if page == .library {
-            let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             var localSub = "曲库 \(plan.local.count) 首"
             if settings.autoOrganize {
                 localSub += settings.mergeSameName ? " · 同名合并" : " · 同名分开"
@@ -757,21 +764,13 @@ final class AppModel: ObservableObject {
             if settings.mergeSameName { favSub += " · 合并后 \(plan.favorites.count) 首" }
             if !favorites.isEmpty { favSub += " · \(syncStatusShort)" }
 
-            libraryLocalSongs = filterLibrarySongs(plan.local, q: q)
-            libraryFavoriteSongs = filterLibrarySongs(plan.favorites, q: q)
+            libraryLocalBase = plan.local
+            libraryFavoriteBase = plan.favorites
+            libraryLocalBaseSubtitle = localSub
+            libraryFavoriteBaseSubtitle = favSub
             libraryLocalTotal = plan.local.count
             libraryFavoriteTotal = plan.favorites.count
-            libraryLocalSubtitle = q.isEmpty ? localSub : "找到 \(libraryLocalSongs.count) 首 · \(localSub)"
-            libraryFavoriteSubtitle = q.isEmpty ? favSub : "找到 \(libraryFavoriteSongs.count) 首 · \(favSub)"
-            if libraryTab == .local {
-                visibleSongs = libraryLocalSongs
-                visibleTotal = libraryLocalTotal
-                visibleSubtitle = libraryLocalSubtitle
-            } else {
-                visibleSongs = libraryFavoriteSongs
-                visibleTotal = libraryFavoriteTotal
-                visibleSubtitle = libraryFavoriteSubtitle
-            }
+            applySearchFilter()
             return
         }
 
@@ -827,25 +826,51 @@ final class AppModel: ObservableObject {
             subtitle = ""
         }
 
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if q.isEmpty || page == .settings {
-            visibleSongs = base
-            visibleTotal = base.count
-            visibleSubtitle = subtitle
-        } else {
-            let filtered = base.filter { song in
-                if page == .deleted {
-                    return song.name.lowercased().contains(q)
-                }
-                let title = displayTitle(song).lowercased()
-                let artist = displayArtist(song).lowercased()
-                return title.contains(q) || artist.contains(q) || song.name.lowercased().contains(q)
-            }
-            visibleSongs = filtered
-            visibleTotal = base.count
-            visibleSubtitle = "找到 \(filtered.count) 首 · \(subtitle)"
-        }
+        displayBaseSongs = base
+        displayBaseSubtitle = subtitle
+        applySearchFilter()
         displayDirtyWhileSettings = false
+    }
+
+    /// 2.3.6：搜索只做过滤（预建 base），不重建 plan / 收藏匹配 / 整理。
+    /// 由搜索词变化（防抖后）调用；重建 plan 后也会调用一次来得到当前可见列表。
+    private func applySearchFilter() {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if page == .library {
+            libraryLocalSongs = filterLibrarySongs(libraryLocalBase, q: q)
+            libraryFavoriteSongs = filterLibrarySongs(libraryFavoriteBase, q: q)
+            libraryLocalSubtitle = q.isEmpty ? libraryLocalBaseSubtitle
+                : "找到 \(libraryLocalSongs.count) 首 · \(libraryLocalBaseSubtitle)"
+            libraryFavoriteSubtitle = q.isEmpty ? libraryFavoriteBaseSubtitle
+                : "找到 \(libraryFavoriteSongs.count) 首 · \(libraryFavoriteBaseSubtitle)"
+            if libraryTab == .local {
+                visibleSongs = libraryLocalSongs
+                visibleTotal = libraryLocalTotal
+                visibleSubtitle = libraryLocalSubtitle
+            } else {
+                visibleSongs = libraryFavoriteSongs
+                visibleTotal = libraryFavoriteTotal
+                visibleSubtitle = libraryFavoriteSubtitle
+            }
+            return
+        }
+        if q.isEmpty || page == .settings {
+            visibleSongs = displayBaseSongs
+            visibleTotal = displayBaseSongs.count
+            visibleSubtitle = displayBaseSubtitle
+            return
+        }
+        let filtered = displayBaseSongs.filter { song in
+            if page == .deleted {
+                return song.name.lowercased().contains(q)
+            }
+            let title = displayTitle(song).lowercased()
+            let artist = displayArtist(song).lowercased()
+            return title.contains(q) || artist.contains(q) || song.name.lowercased().contains(q)
+        }
+        visibleSongs = filtered
+        visibleTotal = displayBaseSongs.count
+        visibleSubtitle = "找到 \(filtered.count) 首 · \(displayBaseSubtitle)"
     }
 
     /// 当前页的定位目标（id 必须在 visibleSongs 中），触发 UI 滚动到居中。

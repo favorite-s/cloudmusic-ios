@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
 
 // MARK: - Logged-in root
 
@@ -110,7 +111,6 @@ struct LibraryPage: View {
     @State private var pendingDelete: Song?
     @State private var showSort = false
     @State private var showImporter = false
-    @FocusState private var searchFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -121,7 +121,9 @@ struct LibraryPage: View {
                     .padding(.top, 8)
             }
             if model.page != .settings {
-                searchBar
+                // 2.3.6：输入框独立成子视图（局部 draft + 防抖），敲字 / 唤出键盘不再让
+                // LibraryPage + 双页 TabView 整体重算（旧实现每敲一个字 rebuildDisplay 建 plan）。
+                LibrarySearchBar(initialText: model.searchText)
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
             }
@@ -350,39 +352,6 @@ struct LibraryPage: View {
 
     // MARK: Search + tabs
 
-    private var searchBar: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(C.sub)
-            TextField("搜索歌曲、歌手", text: $model.searchText)
-                .font(.system(size: 15))
-                .foregroundStyle(C.text)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .focused($searchFocused)
-            if !model.searchText.isEmpty {
-                Button {
-                    Haptic.tap()
-                    model.searchText = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 16))
-                        .foregroundStyle(C.sub.opacity(0.8))
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 12)
-        .frame(height: 42)
-        .background(C.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(C.border.opacity(0.8), lineWidth: 0.8)
-        )
-    }
-
     private var tabs: some View {
         HStack(spacing: 0) {
             tabButton("云盘音乐", tab: .local, count: model.plan.local.count)
@@ -597,12 +566,17 @@ struct LibraryPage: View {
 
     private func play(_ song: Song, in songs: [Song]? = nil) {
         Haptic.tap()
-        searchFocused = false
+        dismissKeyboard()
         withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
             model.playSong(song, in: songs ?? model.visibleSongs)
             model.isLyricsPage = false
             model.openPlayer()
         }
+    }
+
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                        to: nil, from: nil, for: nil)
     }
 
     @ViewBuilder private func listFooter(total: Int) -> some View {
@@ -1392,5 +1366,88 @@ struct DrawerOverlay: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Library search bar (local draft + debounce)
+
+/// 2.3.6：把搜索输入从 LibraryPage 的 @FocusState + @Published searchText 里拆出来。
+/// - 输入框自己持有 `draft` 和焦点：**每个按键 / 唤出键盘只重算这个 42pt 的小视图**；
+/// - 输入停顿 160ms 才把词交给 model.searchText → applySearchFilter（只过滤预建 base，不 buildPlan）；
+/// - 外部清空（切页 / 空状态按钮 / 播放）经 onChange(of: model.searchText) 同步回 draft；
+/// - 清空按钮立即生效，回车立即生效并收起键盘。
+struct LibrarySearchBar: View {
+    @EnvironmentObject private var model: AppModel
+    let initialText: String
+    @State private var draft: String
+    @State private var debounceTask: Task<Void, Never>?
+    @FocusState private var focused: Bool
+
+    init(initialText: String) {
+        self.initialText = initialText
+        _draft = State(initialValue: initialText)
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(C.sub)
+            TextField("搜索歌曲、歌手", text: $draft)
+                .font(.system(size: 15))
+                .foregroundStyle(C.text)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($focused)
+                .onSubmit {
+                    applyNow()
+                    focused = false
+                }
+            if !draft.isEmpty {
+                Button {
+                    Haptic.tap()
+                    debounceTask?.cancel()
+                    draft = ""
+                    if model.searchText != "" { model.searchText = "" }
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(C.sub.opacity(0.8))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 42)
+        .background(C.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(C.border.opacity(0.8), lineWidth: 0.8)
+        )
+        .onChange(of: draft) { newValue in
+            guard newValue != model.searchText else { return }
+            debounceTask?.cancel()
+            let value = newValue
+            debounceTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 160_000_000)
+                guard !Task.isCancelled else { return }
+                if model.searchText != value { model.searchText = value }
+            }
+        }
+        .onChange(of: model.searchText) { newValue in
+            if newValue != draft {
+                debounceTask?.cancel()
+                draft = newValue
+            }
+        }
+        .onDisappear {
+            debounceTask?.cancel()
+        }
+    }
+
+    private func applyNow() {
+        debounceTask?.cancel()
+        if model.searchText != draft { model.searchText = draft }
     }
 }
