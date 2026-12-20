@@ -1,4 +1,4 @@
-# 云盘音乐 · iOS 2.3.3
+# 云盘音乐 · iOS 2.3.4
 
 天翼云盘私人音乐播放器（iPhone / iOS 16+）。以 **手机版 9.17.0** 和 **电脑版 1.0.0** 的界面、功能、设置与同步标准为参考，重新写的原生 SwiftUI 版本；在 Windows 上通过 GitHub Actions 的 macOS 构建机产出**未签名 IPA**，用你自己的证书签名安装即可。
 
@@ -28,6 +28,12 @@
 历史提交：`v1.2` 是更早的云盘原型（只有扫描/播放/歌词雏形）；`v2.0.0` 为重写版；`v2.0.1` 增加「扫描边扫边出」与「局域网在线调试」；`v2.0.2` 修复 iOS ATS 配置导致的云同步 ATS 报错；`v2.1.0`（未单独发布，改动并入 2.2.0）对齐 Android 播放页手势 / 平滑扫光 / 底部播放条 / 「我喜欢的」按收藏时间排序（与 Android、PC 三方统一 id-first tie-break）；`v2.2.0` 新增本地音乐（下载 + 导入 + 歌词）、已下载管理页、设备级歌词层、云盘库按账号、退出/换号后的本地入口；`v2.2.1` 修掉播放页/歌词页卡顿、歌词空白点回封面、歌词搜索改 Android 式大卡片实时高亮、自动同步「已取消」误报，底栏封面更大进度环更细；`v2.2.2` 明确歌词修改 / 偏移一律按歌（song id）存储与同步、三端统一口径；设备层镜像仅当当前云盘库含该 id；设置→云同步增「同步提示弹窗」总开关；`v2.2.3` 首页左右滑切「云盘音乐 / 我喜欢的」、正在播放左缘右滑返回；按真机日志 + 全代码审查修点设置 / 上下滑卡顿；**`v2.2.4` 上传前重读云盘最新名单并按 id 再合并（≤3 轮，latest 稳定才上传）、远端较新歌词 / 偏移合并后当前播放立即刷新；PC 为同步基准、三端同步口径定稿**。
 
 > **2.0.2 修复重点**：iOS 10+ 的 ATS 规则里，只要 `NSAllowsArbitraryLoadsInWebContent` 等细分键存在，`NSAllowsArbitraryLoads` 就会被忽略 → `URLSession` 下载云盘同步名单里的 `http://` 直链时报 `The resource could not be loaded because the App Transport Security policy requires the use of a secure connection.`。2.0.2 去掉 `NSAllowsArbitraryLoadsInWebContent`，只保留 `NSAllowsArbitraryLoads: true`（登录页是 HTTPS，WKWebView 仍正常）。
+
+> **2.3.4 更新重点（页面切换过渡 / 滑动时暂缓 progress / 播放图标居中）**：
+> - **页面切换 UI 过渡**：云盘音乐 ↔ 设置 / 最近播放 / 本地音乐 / 已下载 / 已删除 增加 0.24s 轻滑淡入（opacity + 18pt offset，前进从右进 / 返回从左进；`AppPage` 用 `.id(page)` 触发）；只动 transform+opacity，不参与布局、不 rebuild/不 buildPlan；从抽屉切页时抽屉 0.18s 滑出 + 页面过渡并行。
+> - **滑动更顺**：`libraryPager` 被动 `DragGesture`（不改 @State、不接管分页）在左右翻页 / 列表滚动时暂缓 progress 发布（松手 0.65s 后恢复；播放页/设置页逻辑不变）→ 不再有 1s 整页重算撞进原生分页动画。
+> - **图标居中**：删除底栏与播放页 `play.fill` 的 Android 式手动右移（1.5pt / 2.5pt）；SF Symbols 已光学对齐，暂停态 play 三角此前实测偏右 ~2.15pt，现 ZStack 居中。审计其它按钮图标（prev/next、模式、红心、header、设置）均固定 frame/ZStack 居中，无需改。
+> - 构建 #50618010337（38/38）；快照 #50618015442（27 屏）；详见 `docs/VERIFICATION-2.3.4.md`。
 
 > **2.3.3 更新重点（设置返回 / 设置滚动 / 主页再提速）**：
 > - **设置返回不卡**：从设置返回云盘音乐时不再无条件 `rebuildDisplay()`（1141 首 plan + 收藏匹配 + 双页过滤 + TabView 重建）；用 `displayDirtyWhileSettings`：设置页没改显示相关数据 → 直接复用进设置前的 plan / 双页缓存（只换 visible 引用 + 定位）；改了排序/合并/收藏/删除/搜索词才重建。搜索框清空在设置页不触发 rebuild（手动 dirty）。
