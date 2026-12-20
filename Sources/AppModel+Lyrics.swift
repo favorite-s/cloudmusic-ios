@@ -273,12 +273,20 @@ extension AppModel {
     /// 每 0.25 秒由播放器调用；切歌、拖进度、偏移变化时也会直接调用。
     func updateCurrentLine(force: Bool = false) {
         guard !lyrics.isEmpty else {
-            if currentLine != -1 { currentLine = -1 }
+            if currentLine != -1 {
+                currentLine = -1
+                updateNowPlayingInfo()   // 回到“无歌词”→ 锁屏第二行回落歌手
+            }
             return
         }
         let time = progress + Double(lyricOffsetMs) / 1000.0
         let idx = LyricsLogic.index(at: time, lines: lyrics)
-        if force || idx != currentLine { currentLine = idx }
+        if force || idx != currentLine {
+            currentLine = idx
+            // 当前歌词句变了：同步刷新锁屏 / 通知中心 / 控制中心的“正在播放”第二行。
+            // 只在换句时刷新（不是 10Hz），所以不会给系统 NowPlaying 增加负担。
+            updateNowPlayingInfo()
+        }
     }
 
     // MARK: - Chosen lyrics / offset edits

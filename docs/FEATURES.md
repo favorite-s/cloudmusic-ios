@@ -1,5 +1,7 @@
-# 功能对照：手机版 9.17.0 / 电脑版 1.1.0 → iOS 2.2.1
+# 功能对照：手机版 9.17.0 / 电脑版 1.1.0 → iOS 2.2.2
 
+> **2.2.2 新增 / 修复**：歌词修改 / 歌词偏移严格 per-song（song id；不是全局；切歌独立加载、归零仅本歌；`lyrics[]` / `lyricOffsets[]` 逐 id + updatedAt 合并；`pos+offset`；±500ms、clamp ±30000ms；设备层仅当前云盘库含 id 时镜像账号层）；设置 → 云同步新增「同步提示弹窗」总开关（关闭全部同步 Toast；同步 / 重试 / 状态仍照常）；per-song 单测；`/status` 增 per-song 诊断字段。
+>
 > **2.2.1 新增 / 修复**：移除播放页右上「封面 / 歌词」按钮；歌词空白点击回封面（行命中只覆盖文字）；封面碟片只转封面图层（阴影静止 / 60Hz）、歌词滚动去 mask / 拖动暂停扫光与自动居中、播放页时底层不驻留；底栏迷你封面 48 + 细进度描边；Android 式歌词搜索大卡片（1/N、实时高亮、自动居中、使用/修改/我要求歌词）；自动同步不再 cancel 在途 `syncNow`（不再误报「已取消」）。
 >
 > **2.2.0 新增**：本地音乐 = 云盘下载 + 本机导入 + 设备歌词；已下载 = 下载管理 / 文件（设备级）；云盘音乐 / 我喜欢的 / 已删除跟账号，已下载 / 本地音乐 / 设备歌词 / 最近播放跟设备；云盘库按账号存储；下载歌曲自动配歌词 + 设备层 canonical；退出 / 换号未登录本地入口。2.1.0 的封面/歌词页手势、帧级平滑扫光、底部播放条、播放页下方布局与 id-first 收藏排序都保留。下表主要为 2.0.1 功能对照，2.1.0 / 2.2.0 变更见文末。
@@ -193,3 +195,26 @@
   - 修复：`scheduleSync` 先判 `syncIsRunning` → 只置 `syncAgain` 并 return（不 cancel 任何任务）；`markSyncDirtyAndSchedule` 仅 `!syncIsRunning` 时 cancel retry；`requestManualSync` 先判 running（排队），否则再 cancel 挂起任务并手动执行；`syncNow` 手动分支仅在非 running 时清理；defer 统一 `syncAgain → scheduleSync(0.3)`。
   - 新增 `isSyncCancellation`（CancellationError / URLError.cancelled / NSURLErrorCancelled / 文案含 cancelled）；catch 中取消类不写 lastError、不弹错、不刷普通错误 Toast；仅在脏改动时走既有 15/45/120s 退避重试。
 - **演示 / 验证**：`DemoSupport` 增 `lyricsearch` + `lyricSearchDemoResults`（3 张卡，时长 267/252/241，第一张 267 与目标吻合）；`ui-snapshots.yml` 新增 `24-lyric-search`（-uiLyricDemo -uiDebugServer）并断言 2.2.1；25 屏。详见 `docs/VERIFICATION-2.2.1.md`。
+
+## 十三、iOS 2.2.2 更新（歌词 / 偏移 per-song 三端口径 + 同步提示弹窗开关）
+
+### 13.1 歌词 / 偏移按 song id，不是全局
+- iOS 存储：`chosenLyrics: [String: LyricRecord]`、`lyricOffsets: [String: OffsetRecord]`（账号层）；`deviceLyrics.chosen/auto/offsets: [String: ...]`（设备层）。全部 key = 云盘 song id；本机导入 key = `local:<md5>`（只设备层）。
+- 播放：`startPlayback` / `restorePlaybackIfNeeded` / `loadLyrics` 都按当前歌 `offset(for:)` 载入；`lyricOffsetMs` 仅是**当前歌**的 UI 缓存；`stopPlayback` 清 0。无记录 = 0；上一首的 offset 不会带到下一首。
+- 调整：`adjustLyricOffset` 只写 `[currentSong.id]`；`resetLyricOffset` 只写当前歌 `offset=0`（updatedAt=now）；`useChosenLyric(song:)` 只写该 song.id；`LyricSearchView` / `LyricEditorView` 的保存都带打开时的 `song`。歌词搜索卡片只在 `isCurrentTarget` 时用当前 `progress + lyricOffsetMs` 高亮，非当前歌「仅预览」。
+- 设备层镜像：`shouldMirrorDeviceLyric` 改为**仅 `songs.contains(id)`（当前账号云盘库）**；移除了旧 `favorites` 条件，与 Android `inCloudLibrary(sid)` 一致；`local:` 永不镜像；账号层不能覆盖设备层（`loadLyrics` 设备歌只读设备层；`reloadCurrentLyricsFromStore` 设备歌只读设备层）。
+- 同步 JSON（三端共用）：`lyrics[] {id, text, updatedAt}` / `lyricOffsets[] {id, offset, updatedAt}`；按 id 独立合并，updatedAt 较新者胜（同 ts 内容不同 → 本地较新）；无记录=无/0，不表示删除。
+- 统一语义：正 offset = 歌词更早出现：iOS `time = progress + offset/1000`；Android `pos + offset`；PC `effective = positionMs + offsetMs`；步进 ±500ms；clamp **±30000ms**（iOS 已 ±30000；Android 下一构建加同样 clamp；PC ±15000 上限由 PC 改为 ±30000 或至少不阻挡）；重置写 per-song 0 记录（updatedAt 刷新）。
+- 单测：`SyncLogicTests.testLyricsAndOffsetsArePerSongAndResetScoped` — A 的偏移归零（较新）覆盖远端 A +500；B 的 -500 与其歌词完全不受影响；结果保留 2 首歌词 / 2 条 offset。**36/36**。
+- `/status` 诊断：`playback.lyricOffsetMs`（当前）、`playback.lyricOffsetFromStore`（当前歌实际 store 值）、`playback.lyricOffsets` / `chosenLyrics` / `deviceLyricOffsets` 计数。
+- 三端协作：Android 会话已确认 per-song / 仅 `inCloudLibrary` 镜像 / 归零写 `.off` 0 + updatedAt / `LyricSync` 按 id；clamp 正在加入。PC 会话已收到审计：PC 对云盘歌仍用全局 `settings.lyricOffsetMs`，且 `favoritesSync.js` 的 lyrics/lyricOffsets 仅透传未合并 → 已请其改为 per-song + 按 id/updatedAt 合并 + 仅库镜像（待 PC 回最终改完/对拍）。
+
+### 13.2 设置 → 云同步 → 「同步提示弹窗」总开关
+- 旧 `自动同步完成提示` 改名为 **「同步提示弹窗」**（持久化仍用 `autoSyncToast`，兼容已有开关值，默认 true）。
+- `AppModel+Sync.showSyncToast(_:isError:)` 统一 gate；`settings.autoSyncToast == false` → 任何同步 Toast 都不弹：
+  - `requestManualSync` 运行中排队；
+  - `syncNow` 未登录 / 正在同步 / 手动完成 / 手动失败 / 自动上传成功 / 自动失败；
+  - 自动同步重试、`lastError`、`syncStatusShort/Line`、`/status.sync` 全部照常更新（只是不弹）。
+- 「当前歌曲已从其他设备删除」属于同步合并后的数据丢失警告，不是同步状态提示，保留（不在此开关内）。
+- 设置提示文字更新：「关闭后这些同步提示全部不弹。同步、失败重试与错误状态仍照常运行，设置页 / 在线调试仍可看同步状态。」
+- 文档：README / 使用说明 / FEATURES 同步更新。

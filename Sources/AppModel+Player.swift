@@ -603,14 +603,28 @@ extension AppModel {
 
     // MARK: - Now Playing info / remote commands / session
 
+    /// 锁屏 / 通知中心 / 控制中心的“正在播放”第二行（系统 Artist 位）显示**当前歌词**。
+    /// iOS 的 MPNowPlayingInfoCenter 没有独立歌词行展示字段（`MPMediaItemPropertyLyrics` 不显示），
+    /// 所以有当前句时把 Artist 换成当前 lyric；无歌词 / 还没到第一句时回落到歌手。
+    /// 完整歌词也写入 MPMediaItemPropertyLyrics，歌手保留在 AlbumTitle 位（车机等部分界面可见）。
+    private func nowPlayingSubtitle(for song: Song) -> String {
+        if currentLine >= 0, currentLine < lyrics.count {
+            let line = lyrics[currentLine].text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !line.isEmpty { return line }
+        }
+        return displayArtist(song)
+    }
+
     func updateNowPlayingInfo() {
         guard let song = currentSong else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             return
         }
+        let subtitle = nowPlayingSubtitle(for: song)
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: displayTitle(song),
-            MPMediaItemPropertyArtist: displayArtist(song),
+            MPMediaItemPropertyArtist: subtitle,
+            MPMediaItemPropertyAlbumTitle: displayArtist(song),
             MPNowPlayingInfoPropertyElapsedPlaybackTime: progress,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0
@@ -619,6 +633,8 @@ extension AppModel {
         if let cover = currentCover {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: cover.size) { _ in cover }
         }
+        let fullLyrics = lyrics.map { $0.text }.joined(separator: "\n")
+        if !fullLyrics.isEmpty { info[MPMediaItemPropertyLyrics] = fullLyrics }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         if #available(iOS 13.0, *) {
             MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
