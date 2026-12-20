@@ -66,6 +66,20 @@ struct SettingsView: View {
         } message: { action in
             Text(action.message)
         }
+        // 与正在播放 / 子页面一致：屏幕左缘右滑 → 返回云盘音乐首页。
+        .simultaneousGesture(settingsEdgeBack)
+    }
+
+    private var settingsEdgeBack: some Gesture {
+        DragGesture(minimumDistance: 18, coordinateSpace: .global)
+            .onEnded { value in
+                guard value.startLocation.x <= 36, value.translation.width > 64,
+                      abs(value.translation.width) > abs(value.translation.height) * 1.4 else { return }
+                Haptic.tap()
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) {
+                    model.selectPage(.library, tab: model.libraryTab)
+                }
+            }
     }
 
     private var header: some View {
@@ -502,36 +516,15 @@ struct SettingsView: View {
             }
 
             if model.settings.showHints {
-                hintText("云盘音乐是个人出于兴趣做的免费工具：不收费、无广告、无会员功能。音乐文件来自你自己的天翼云盘，App 只读取你自己账号下的文件。")
+                hintText("云盘音乐是个人出于兴趣做的免费工具：无广告、无会员功能，不接受捐赠与商业合作。音乐文件来自你自己的天翼云盘，App 只读取你自己账号下的文件。")
             }
 
-            Button {
-                Haptic.tap()
-                model.openSupport()
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "gift.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(C.accent)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("打赏作者 · 为爱发电")
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(C.text)
-                        Text("支付宝扫码 · 完全自愿，不影响任何功能")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(C.sub)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(C.dim)
-                }
+            Text("免费工具 · 无广告 / 无会员 · 不接受捐赠与商业合作")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(C.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
-                .background(C.accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(C.accent.opacity(0.25), lineWidth: 0.8))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PressScaleStyle(scale: 0.98))
+                .background(C.surface2.opacity(0.65), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             Text("登录会话与缓存只保存在本机；除你自己云盘里的同步名单外，不上传任何数据。")
                 .font(.system(size: 11))

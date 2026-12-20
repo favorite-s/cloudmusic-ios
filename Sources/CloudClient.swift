@@ -317,6 +317,109 @@ final class CloudClient {
         return out
     }
 
+    // MARK: - Nonisolated light folder listing (B: off the main actor)
+    //
+    // CloudClient 是 @MainActor；B 每 20s 轻量 list `/云盘音乐` 若走上面的 listFolder，
+    // 1135 个文件的 12 页 JSON 解码都在主线程 → 会周期性卡顿。
+    // 这里给 B 用独立非隔离的 URLSession + 解码（相同 URL / 响应结构 / Cookie），避免占主线程。
+
+    nonisolated private static let lightSession: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 20
+        cfg.timeoutIntervalForResource = 60
+        cfg.httpShouldSetCookies = false
+        cfg.httpCookieStorage = nil
+        cfg.urlCache = nil
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: cfg)
+    }()
+
+    nonisolated static func lightListFolderPage(folderId: String, pageNum: Int, pageSize: Int = 60,
+                                                cookie: String) async throws -> CloudFolderPage {
+        var comps = URLComponents(string: "https://cloud.189.cn/api/open/file/listFiles.action")!
+        comps.queryItems = [
+            URLQueryItem(name: "pageSize", value: String(pageSize)),
+            URLQueryItem(name: "pageNum", value: String(pageNum)),
+            URLQueryItem(name: "mediaType", value: "0"),
+            URLQueryItem(name: "folderId", value: folderId),
+            URLQueryItem(name: "iconOption", value: "5"),
+            URLQueryItem(name: "orderBy", value: "name"),
+            URLQueryItem(name: "descending", value: "false"),
+            URLQueryItem(name: "noCache", value: String(nowMillis()))
+        ]
+        guard let url = comps.url else { throw CloudError.badURL }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 20
+        req.setValue(Self.desktopUA, forHTTPHeaderField: "User-Agent")
+        req.setValue("https://cloud.189.cn/", forHTTPHeaderField: "Referer")
+        req.setValue("application/json;charset=UTF-8", forHTTPHeaderField: "Accept")
+        if !cookie.isEmpty { req.setValue(cookie, forHTTPHeaderField: "Cookie") }
+        let (data, resp) = try await lightSession.data(for: req)
+        guard let http = resp as? HTTPURLResponse else { throw CloudError.network("网络请求失败") }
+        if http.statusCode == 401 || http.statusCode == 403 { throw CloudError.notLoggedIn }
+        let text = String(data: data, encoding: .utf8) ?? ""
+        if text.contains("\"errorCode\"") && text.contains("InvalidSessionKey") { throw CloudError.notLoggedIn }
+        let decoded: ListResponse
+        do { decoded = try JSONDecoder().decode(ListResponse.self, from: data) }
+        catch { throw CloudError.incomplete("列表响应无法解析") }
+        if let ec = decoded.errorCode, !ec.isEmpty {
+            if ec == "InvalidSessionKey" { throw CloudError.notLoggedIn }
+            throw CloudError.server(decoded.errorMsg ?? ec)
+        }
+        if let rc = decoded.res_code?.value, rc != 0 {
+            throw CloudError.server(decoded.res_message ?? "接口错误 \(rc)")
+        }
+        guard let ao = decoded.fileListAO, let rawFiles = ao.fileList else {
+            throw CloudError.incomplete("列表响应缺少 fileListAO/fileList")
+        }
+        let files = rawFiles.compactMap { raw -> CloudFile? in
+            let id = raw.idString, name = raw.nameString
+            guard !id.isEmpty, !name.isEmpty else { return nil }
+            return CloudFile(id: id, name: name, size: raw.size?.value ?? 0,
+                             lastOpTime: raw.lastTimeString, isFolder: raw.isFolder?.value ?? false)
+        }
+        let folders = (ao.folderList ?? []).compactMap { raw -> CloudFile? in
+            let id = raw.idString, name = raw.nameString
+            guard !id.isEmpty, !name.isEmpty else { return nil }
+            return CloudFile(id: id, name: name, size: raw.size?.value ?? 0,
+                             lastOpTime: raw.lastTimeString, isFolder: true)
+        }
+        return CloudFolderPage(files: files, folders: folders, count: ao.count?.value)
+    }
+
+    /// 非隔离：只分页读根目录找 `/云盘音乐` 文件夹。
+    nonisolated static func lightFindRootFolder(named name: String, cookie: String) async throws -> CloudFile? {
+        let target = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var page = 1
+        while page <= 20 {
+            let r = try await lightListFolderPage(folderId: "-11", pageNum: page, pageSize: 60, cookie: cookie)
+            if let hit = r.folders.first(where: { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) == target }) {
+                return hit
+            }
+            let got = r.files.count + r.folders.count
+            if let count = r.count, page * 60 >= count { break }
+            if got < 60 { break }
+            page += 1
+        }
+        return nil
+    }
+
+    /// 非隔离：只列该目录（不递归），用于 B。
+    nonisolated static func lightListFolderAllFiles(folderId: String, cookie: String,
+                                                    pageSize: Int = 100) async throws -> [CloudFile] {
+        var out: [CloudFile] = []
+        var page = 1
+        while page <= 50 {
+            let r = try await lightListFolderPage(folderId: folderId, pageNum: page, pageSize: pageSize, cookie: cookie)
+            out.append(contentsOf: r.files.filter { !$0.isFolder })
+            let got = r.files.count + r.folders.count
+            if let count = r.count, page * pageSize >= count { break }
+            if got < pageSize { break }
+            page += 1
+        }
+        return out
+    }
+
     // MARK: - Download URL resolution
 
     private static func stripLimitRate(_ input: String) -> String {

@@ -67,7 +67,6 @@ jobs:
           shot 06-settings-light -uiDemo -uiScreen settings -uiTheme light
           shot 07-drawer -uiDemo -uiScreen drawer
           shot 08-light-player -uiDemo -uiScreen lightplayer
-          shot 09-support -uiDemo -uiScreen support
           shot 10-downloaded -uiDemo -uiScreen downloaded
           shot 11-deleted -uiDemo -uiScreen deleted
           shot 12-search -uiDemo -uiScreen search
@@ -115,7 +114,7 @@ jobs:
           print('after play:', st2['playback']['current'], 'isPlaying=', st2['playback']['isPlaying'])
           png = (base / 'remote-screenshot.png').read_bytes()
           print('remote screenshot bytes:', len(png), 'png=', png[:1] == bytes([137]) and png[1:4] == b'PNG')
-          assert st['app'] == '云盘音乐' and st['version'] == '2.3.0' and st['debugServer']['isRunning']
+          assert st['app'] == '云盘音乐' and st['version'] == '2.3.1' and st['debugServer']['isRunning']
           assert songs['count'] > 0 and songs['songs'][0]['id'] == 'demo-01'
           assert play.get('ok') is True and st2['playback']['current'] is not None
           assert (base / 'remote-screenshot.png').stat().st_size > 10000

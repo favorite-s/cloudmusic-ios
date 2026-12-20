@@ -46,9 +46,11 @@ extension AppModel {
     /// debounce 0.3s + 5s 节流 + 防重入；失败静默（只日志）。
     func scheduleCloudFolderRefresh(reason: String, force: Bool = false) {
         guard appIsActive, authState == .loggedIn, !isDemo, !accountKey.isEmpty, !isScanning else { return }
+        // 只在云盘音乐首页可见时做：设置页 / 播放页 / 抽屉打开时不做，回列表时再触发（避免与设置滚动 / 播放抢主线程）。
+        guard page == .library, !isPlayerPresented else { return }
         if cloudFolderRefreshRunning { return }
         let now = Date().timeIntervalSince1970
-        if !force, now - cloudFolderRefreshLastAt < 5 { return }
+        if !force, now - cloudFolderRefreshLastAt < 10 { return }
         cloudFolderRefreshTask?.cancel()
         cloudFolderRefreshTask = Task { @MainActor [weak self] in
             do { try await Task.sleep(nanoseconds: 300_000_000) } catch { return }
@@ -62,6 +64,10 @@ extension AppModel {
     func refreshCloudFolderLight(reason: String) async {
         guard appIsActive, authState == .loggedIn, !isDemo, !accountKey.isEmpty, !isScanning else { return }
         guard scanBackupSongs == nil else { return }
+        if reason != "debug" {
+            // 设置 / 播放页 / 抽屉不刷新；debug 手动触发例外。
+            guard page == .library, !isPlayerPresented else { return }
+        }
         guard !cloudFolderRefreshRunning else { return }
         cloudFolderRefreshRunning = true
         let keyAtStart = accountKey
@@ -71,11 +77,23 @@ extension AppModel {
         defer { cloudFolderRefreshRunning = false }
 
         do {
-            guard let folder = try await CloudClient.shared.findRootFolder(named: Self.cloudRefreshFolderName) else {
-                DiagLog.log("cloudRefresh", "skip reason=\(reason): no /\(Self.cloudRefreshFolderName) folder")
-                return
+            let cookie = SessionStore.shared.cookieHeader()
+            var folderId: String
+            if cloudRefreshFolderAccount == keyAtStart, let cached = cloudRefreshFolderId {
+                folderId = cached
+            } else {
+                guard let folder = try await CloudClient.lightFindRootFolder(named: Self.cloudRefreshFolderName, cookie: cookie) else {
+                    DiagLog.log("cloudRefresh", "skip reason=\(reason): no /\(Self.cloudRefreshFolderName) folder")
+                    return
+                }
+                if cloudRefreshFolderAccount == keyAtStart {
+                    cloudRefreshFolderId = folder.id
+                    cloudRefreshFolderAccount = keyAtStart
+                }
+                folderId = folder.id
             }
-            let files = try await CloudClient.shared.listFolderAllFiles(folderId: folder.id)
+            // 非隔离静态方法：URL / JSON 解码在后台执行，不占主线程（1135 个文件约 12 页）。
+            let files = try await CloudClient.lightListFolderAllFiles(folderId: folderId, cookie: cookie)
             // 期间扫描 / 换号 / 退后台 / 登录失效：丢弃结果（不能覆盖扫描结果）。
             guard appIsActive, authState == .loggedIn, accountKey == keyAtStart,
                   gen == scanGeneration, !isScanning else { return }
@@ -95,9 +113,13 @@ extension AppModel {
                 // 只新增才提示；更新名称/大小不刷屏。
                 showToast("云盘音乐新增 \(plan.added) 首")
             }
-        } catch {
+            } catch {
             // 失败只日志，不弹 toast、不触发登出（这是轻量刷新，不影响已有曲库）。
             DiagLog.log("cloudRefresh", "fail reason=\(reason): \(error.localizedDescription)")
+            if cloudRefreshFolderAccount == keyAtStart {
+                cloudRefreshFolderId = nil
+                cloudRefreshFolderAccount = nil
+            }
         }
     }
 }

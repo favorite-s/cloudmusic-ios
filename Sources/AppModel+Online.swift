@@ -25,7 +25,12 @@ extension AppModel {
         let changed = cfg.sources != onlineSources.sources
         onlineSources = cfg
         OnlineSourcesStore.save(cfg)
-        if changed { OnlineLxRuntime.shared.clearCache() }
+        if changed {
+            OnlineLxRuntime.shared.clearCache()
+            onlineLastSearchQuery = ""
+            onlineLastSearchOutcome = nil
+            onlineLastSearchAt = 0
+        }
     }
 
     @MainActor
@@ -34,6 +39,8 @@ extension AppModel {
         cfg.enabled = enabled
         onlineSources = cfg
         OnlineSourcesStore.save(cfg)
+        onlineLastSearchOutcome = nil
+        onlineLastSearchAt = 0
     }
 
     @MainActor
@@ -99,7 +106,17 @@ extension AppModel {
         guard cfg.enabled else {
             return OnlineSearchOutcome(tracks: [], errors: ["在线搜索未开启：到 设置 → 在线音乐源 打开"])
         }
-        return await OnlineLxRuntime.shared.search(keyword: keyword, sources: cfg.sources, quality: cfg.quality)
+        let kw = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 同关键词 90s 内复用上次聚合结果（试听返回 / 再开搜索都不用重新等 5–10s）。
+        if kw == onlineLastSearchQuery, let last = onlineLastSearchOutcome,
+           Date().timeIntervalSince1970 - onlineLastSearchAt < 90 {
+            return last
+        }
+        let outcome = await OnlineLxRuntime.shared.search(keyword: kw, sources: cfg.sources, quality: cfg.quality)
+        onlineLastSearchQuery = kw
+        onlineLastSearchOutcome = outcome
+        onlineLastSearchAt = Date().timeIntervalSince1970
+        return outcome
     }
 
     @MainActor

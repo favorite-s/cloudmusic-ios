@@ -33,8 +33,8 @@ struct ExportedFile: Identifiable {
 final class AppModel: ObservableObject {
     static let shared = AppModel()
 
-    static let appVersion = "2.3.0"
-    static let appBuild = "45"
+    static let appVersion = "2.3.1"
+    static let appBuild = "46"
 
     // MARK: Auth
     @Published var authState: AuthState = .checking
@@ -58,7 +58,6 @@ final class AppModel: ObservableObject {
     @Published var isPlayerPresented = false
     @Published var isLyricsPage = false
     @Published var toast: ToastMessage?
-    @Published var isShowingSupport = false
     @Published var isShowingLyricSearch = false
     @Published var lyricSearchSong: Song?
     @Published var exportedFile: ExportedFile?
@@ -128,6 +127,10 @@ final class AppModel: ObservableObject {
     var onlineStreamHeaders: [String: [String: String]] = [:]
     /// DebugServer 的 LX 搜索 / 试听联动缓存（仅内存，便于 Actions 实测）。
     var onlineDebugTracks: [OnlineSearchTrack] = []
+    /// 在线搜索状态保留（关掉 sheet / 试听返回后仍显示上次关键词与结果；90s 内同关键词直接复用）。
+    var onlineLastSearchQuery = ""
+    var onlineLastSearchOutcome: OnlineSearchOutcome?
+    var onlineLastSearchAt: TimeInterval = 0
 
     // MARK: Internal runtime state
     var didBootstrap = false
@@ -150,6 +153,8 @@ final class AppModel: ObservableObject {
     var cloudFolderRefreshLastAdded = 0
     var cloudFolderRefreshLastUpdated = 0
     var cloudFolderRefreshLastFiles = 0
+    var cloudRefreshFolderId: String?
+    var cloudRefreshFolderAccount: String?
     var appIsActive = true
     var syncRetryCount = 0
     var syncGeneration = 0
@@ -517,9 +522,6 @@ final class AppModel: ObservableObject {
         lyricSearchSong = song ?? currentSong
         isShowingLyricSearch = true
     }
-
-    func openSupport() { isShowingSupport = true }
-    func closeSupport() { isShowingSupport = false }
 
     func showToast(_ text: String, isError: Bool = false) {
         toastTask?.cancel()

@@ -91,6 +91,9 @@ struct LibraryPage: View {
     @State private var pendingDelete: Song?
     @State private var showSort = false
     @State private var showImporter = false
+    /// 主页左右滑切 tab 时置位：横向拖动期间 / 松手后短窗口内屏蔽行点击播放
+    /// （垂直 ScrollView 不会像拦截纵向滚动那样取消横向拖动上的 Button，之前会误触播放一首歌）。
+    @State private var horizontalSwipeActive = false
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -139,11 +142,24 @@ struct LibraryPage: View {
         }
         // 对齐 Android ViewPager：在「云盘音乐 / 我喜欢的」之间左右滑切换（纵向滚动不受影响）。
         .simultaneousGesture(libraryTabSwipe)
+        // 其余子页（最近播放 / 本地音乐 / 已下载 / 已删除）与设置一致：屏幕左缘右滑返回。
+        .simultaneousGesture(libraryEdgeBack)
     }
 
     private var libraryTabSwipe: some Gesture {
         DragGesture(minimumDistance: 24, coordinateSpace: .global)
+            .onChanged { value in
+                let dx = value.translation.width
+                let dy = value.translation.height
+                if abs(dx) > 16, abs(dx) > abs(dy) * 1.3, !horizontalSwipeActive {
+                    horizontalSwipeActive = true
+                }
+            }
             .onEnded { value in
+                // 保持到松手后一小段时间：即使行上的 Button 先/后收到 touch-up，也不会误触播放。
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    horizontalSwipeActive = false
+                }
                 guard model.page == .library, !model.isLocalOnlyMode else { return }
                 let dx = value.translation.width
                 let dy = value.translation.height
@@ -157,6 +173,23 @@ struct LibraryPage: View {
                     Haptic.tap()
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
                         model.setLibraryTab(.local)
+                    }
+                }
+            }
+    }
+
+    private var libraryEdgeBack: some Gesture {
+        DragGesture(minimumDistance: 18, coordinateSpace: .global)
+            .onEnded { value in
+                guard model.page != .library else { return }
+                guard value.startLocation.x <= 36, value.translation.width > 64,
+                      abs(value.translation.width) > abs(value.translation.height) * 1.4 else { return }
+                Haptic.tap()
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) {
+                    if model.isLocalOnlyMode {
+                        model.exitLocalOnlyMode()
+                    } else {
+                        model.selectPage(.library, tab: model.libraryTab)
                     }
                 }
             }
@@ -532,6 +565,8 @@ struct LibraryPage: View {
     }
 
     private func play(_ song: Song) {
+        // 主页左右滑切「云盘音乐 / 我喜欢的」时不要误判成点歌。
+        guard !horizontalSwipeActive else { return }
         Haptic.tap()
         searchFocused = false
         withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
@@ -657,38 +692,38 @@ struct SongRow: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Button(action: onPlay) {
-                HStack(spacing: 9) {
-                    if let index {
-                        Text("\(index)")
-                            .font(.system(size: 12, weight: .medium, design: .rounded))
-                            .foregroundStyle(C.dim)
-                            .frame(width: 24, alignment: .trailing)
-                            .monospacedDigit()
-                    }
-                    SongCover(song: song, size: 46, corner: 11)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(model.displayTitle(song))
-                            .font(.system(size: 15.5, weight: .semibold))
-                            .foregroundStyle(isCurrent ? C.accent : C.text)
-                            .lineLimit(1)
-                        HStack(spacing: 4) {
-                            if isCurrent {
-                                Image(systemName: "waveform")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(C.accent)
-                            }
-                            Text("\(model.displayArtist(song)) · \(Format.size(song.size))\(localSourceSuffix)")
-                                .font(.system(size: 12))
-                                .foregroundStyle(C.sub)
-                                .lineLimit(1)
-                        }
-                    }
-                    Spacer(minLength: 0)
+            // 用 TapGesture 而不是 Button：纵向 ScrollView 不会取消横向拖动上的 Button，
+            // 配合 LibraryPage.horizontalSwipeActive 一起避免左右滑切 tab 时误点歌。
+            HStack(spacing: 9) {
+                if let index {
+                    Text("\(index)")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(C.dim)
+                        .frame(width: 24, alignment: .trailing)
+                        .monospacedDigit()
                 }
-                .contentShape(Rectangle())
+                SongCover(song: song, size: 46, corner: 11)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(model.displayTitle(song))
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .foregroundStyle(isCurrent ? C.accent : C.text)
+                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        if isCurrent {
+                            Image(systemName: "waveform")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(C.accent)
+                        }
+                        Text("\(model.displayArtist(song)) · \(Format.size(song.size))\(localSourceSuffix)")
+                            .font(.system(size: 12))
+                            .foregroundStyle(C.sub)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
+            .contentShape(Rectangle())
+            .onTapGesture { onPlay() }
 
             if page == .localMusic {
                 lyricBadge
@@ -1184,15 +1219,6 @@ struct DrawerOverlay: View {
                                    selected: model.page == .settings) {
                                 Haptic.tap(); model.selectPage(.settings)
                             }
-                            navRow(icon: "gift", title: "打赏作者 · 为爱发电", count: nil, selected: false) {
-                                Haptic.tap()
-                                model.closeDrawer()
-                                Task { @MainActor in
-                                    try? await Task.sleep(nanoseconds: 220_000_000)
-                                    model.openSupport()
-                                }
-                            }
-
                             sectionLabel("外观").padding(.top, 12)
                             themeRow
                                 .padding(.horizontal, 8)

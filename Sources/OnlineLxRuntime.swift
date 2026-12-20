@@ -1101,48 +1101,79 @@ final class OnlineLxRuntime {
                 "当前启用的 LX 音源都不支持搜索（多数 LX 脚本只提供取链 musicUrl）；请同时启用一个支持搜索的 LX 源（如飞长道）"
             ])
         }
-        var tracks: [OnlineSearchTrack] = []
-        var failedByPlatform: [String: [String]] = [:]
-        var succeededPlatforms = Set<String>()
         let infoJSON: String = {
             if let d = try? JSONSerialization.data(withJSONObject: ["keyword": kw, "page": 1, "limit": OnlineLxSupport.maxSearchResults]),
                let s = String(data: d, encoding: .utf8) { return s }
             return "{\"keyword\":\(OnlineLxSupport.jsString(kw)),\"page\":1,\"limit\":24}"
         }()
-        for provider in providers {
-            let source = provider.source
-            let inst = provider.inst
-            let platform = provider.platform
-            do {
-                let raw = try await inst.call(action: "search", source: platform, infoJSON: infoJSON,
-                                               timeout: 28, label: "LX 搜索")
-                let list: [Any] = {
-                    if let arr = raw as? [Any] { return arr }
-                    if let d = raw as? [String: Any] {
-                        if let arr = d["list"] as? [Any] { return arr }
-                        if let arr = d["data"] as? [Any] { return arr }
-                        if let arr = d["songs"] as? [Any] { return arr }
-                        return [d]
+
+        // 2.3.1：所有搜索 provider 并行（原先逐个串行，7 个 provider 叠加要 ~10s+）。
+        // 每项返回 (providerIndex, 本地已按 key 去重的结果, 错误文本)；最后按 provider 顺序合并 / 全局去重，
+        // 这样既缩短首屏等待，又保持结果顺序与“单平台失败只部分源失败”的语义。
+        struct ProviderChunk {
+            let tracks: [OnlineSearchTrack]
+            let error: String?
+        }
+        var chunks = [ProviderChunk?](repeating: nil, count: providers.count)
+        await withTaskGroup(of: (Int, ProviderChunk).self) { group in
+            for (idx, provider) in providers.enumerated() {
+                let source = provider.source
+                let inst = provider.inst
+                let platform = provider.platform
+                group.addTask {
+                    do {
+                        let raw = try await inst.call(action: "search", source: platform, infoJSON: infoJSON,
+                                                       timeout: 28, label: "LX 搜索")
+                        let list: [Any] = {
+                            if let arr = raw as? [Any] { return arr }
+                            if let d = raw as? [String: Any] {
+                                if let arr = d["list"] as? [Any] { return arr }
+                                if let arr = d["data"] as? [Any] { return arr }
+                                if let arr = d["songs"] as? [Any] { return arr }
+                                return [d]
+                            }
+                            return []
+                        }()
+                        var local: [OnlineSearchTrack] = []
+                        var seenKeys = Set<String>()
+                        var seenSigs = Set<String>()
+                        for item in list {
+                            guard local.count < OnlineLxSupport.maxSearchResults else { break }
+                            guard let track = Self.normalizeSearchItem(item, platform: platform, source: source,
+                                                                      inst: inst, quality: quality) else { continue }
+                            let sig = "\(track.platform)|\(track.name)|\(track.artist)|\(track.album)".lowercased()
+                            if seenKeys.contains(track.key) || seenSigs.contains(sig) { continue }
+                            seenKeys.insert(track.key); seenSigs.insert(sig)
+                            local.append(track)
+                        }
+                        return (idx, ProviderChunk(tracks: local, error: nil))
+                    } catch {
+                        let msg = "\(source.name) · \(OnlineLxSupport.platformName(platform))：\(lxSafeError(error))"
+                        return (idx, ProviderChunk(tracks: [], error: msg))
                     }
-                    return []
-                }()
-                var count = 0
-                for item in list {
-                    guard count < OnlineLxSupport.maxSearchResults else { break }
-                    guard let track = Self.normalizeSearchItem(item, platform: platform, source: source,
-                                                              inst: inst, quality: quality) else { continue }
-                    if tracks.contains(where: { $0.key == track.key }) { continue }
-                    let sig = "\(track.platform)|\(track.name)|\(track.artist)|\(track.album)".lowercased()
-                    if tracks.contains(where: { "\($0.platform)|\($0.name)|\($0.artist)|\($0.album)".lowercased() == sig }) { continue }
-                    tracks.append(track)
-                    count += 1
                 }
-                if count > 0 { succeededPlatforms.insert(platform) }
-                lxLog("search \(source.name) platform=\(platform) tracks=\(count)")
-            } catch {
-                let msg = "\(source.name) · \(OnlineLxSupport.platformName(platform))：\(lxSafeError(error))"
-                failedByPlatform[platform, default: []].append(msg)
             }
+            for await (idx, chunk) in group { chunks[idx] = chunk }
+        }
+        var tracks: [OnlineSearchTrack] = []
+        var failedByPlatform: [String: [String]] = [:]
+        var succeededPlatforms = Set<String>()
+        for (idx, provider) in providers.enumerated() {
+            guard let chunk = chunks[idx] else { continue }
+            if let err = chunk.error {
+                failedByPlatform[provider.platform, default: []].append(err)
+                continue
+            }
+            var count = 0
+            for track in chunk.tracks {
+                if tracks.contains(where: { $0.key == track.key }) { continue }
+                let sig = "\(track.platform)|\(track.name)|\(track.artist)|\(track.album)".lowercased()
+                if tracks.contains(where: { "\($0.platform)|\($0.name)|\($0.artist)|\($0.album)".lowercased() == sig }) { continue }
+                tracks.append(track)
+                count += 1
+            }
+            if count > 0 { succeededPlatforms.insert(provider.platform) }
+            lxLog("search \(provider.source.name) platform=\(provider.platform) tracks=\(count)")
         }
         var failed: [String] = []
         for (platform, messages) in failedByPlatform where !succeededPlatforms.contains(platform) {

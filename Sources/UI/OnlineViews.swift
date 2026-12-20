@@ -15,6 +15,7 @@ struct OnlineSearchView: View {
     @State private var resolvingKey: String?
     @State private var actionError = ""
     @State private var showSources = false
+    @State private var didInit = false
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -48,6 +49,18 @@ struct OnlineSearchView: View {
         .sheet(isPresented: $showSources) {
             OnlineSourcesView()
         }
+        .onAppear {
+            guard !didInit else { return }
+            didInit = true
+            // 试听返回 / 再次打开：保留上次关键词与结果（不重新慢搜）；关闭搜索再开也还在。
+            if !model.onlineLastSearchQuery.isEmpty, let last = model.onlineLastSearchOutcome,
+               Date().timeIntervalSince1970 - model.onlineLastSearchAt < 300 {
+                query = model.onlineLastSearchQuery
+                tracks = last.tracks
+                errorLines = last.errors
+                searched = true
+            }
+        }
     }
 
     // MARK: Search bar
@@ -58,7 +71,7 @@ struct OnlineSearchView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(C.sub)
-                TextField("歌名 / 歌手（如：晴天）", text: $query)
+                TextField("聚合搜索：歌名 / 歌手", text: $query)
                     .font(.system(size: 15))
                     .foregroundStyle(C.text)
                     .textInputAutocapitalization(.never)
@@ -109,11 +122,7 @@ struct OnlineSearchView: View {
                 .font(.system(size: 11.5))
                 .foregroundStyle(C.sub)
                 .lineLimit(1)
-            Spacer(minLength: 2)
-            Text("默认不内置 · 仅用你的 LX 用户源")
-                .font(.system(size: 11))
-                .foregroundStyle(C.sub.opacity(0.9))
-                .lineLimit(1)
+            Spacer(minLength: 0)
         }
     }
 
@@ -122,12 +131,9 @@ struct OnlineSearchView: View {
         if searching {
             VStack(spacing: 10) {
                 ProgressView().tint(C.accent)
-                Text("正在聚合已启用的 LX 搜索源…")
+                Text("聚合搜索中…")
                     .font(.system(size: 13))
                     .foregroundStyle(C.sub)
-                Text("网易云 / 咪咕上游可能失败，其它平台结果仍会保留")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(C.sub.opacity(0.85))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if !searched {
@@ -157,45 +163,9 @@ struct OnlineSearchView: View {
     }
 
     private var startHint: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "globe.asia.australia.fill")
-                .font(.system(size: 42, weight: .medium))
-                .foregroundStyle(C.accent.opacity(0.9))
-                .padding(.top, 60)
-            Text("搜索 LX 音源（试听）")
-                .font(.system(size: 19, weight: .bold, design: .rounded))
-                .foregroundStyle(C.text)
-            Text("聚合所有已启用、且脚本声明支持 search 的 LX 源；同一首歌只保留一条。\n试听优先用搜索源，再按配置顺序回退支持该平台的脚本（最多 8 个、音质降级、Range 200/206 探测）。")
-                .font(.system(size: 12.5))
-                .foregroundStyle(C.sub)
-                .multilineTextAlignment(.center)
-                .lineSpacing(3)
-                .padding(.horizontal, 8)
-            Text("默认只有 飞长道 / 欢音 / 素音 声明了搜索；其它 LX 源只用于取链。")
-                .font(.system(size: 11.5))
-                .foregroundStyle(C.sub.opacity(0.85))
-                .multilineTextAlignment(.center)
-            Button {
-                Haptic.tap()
-                showSources = true
-            } label: {
-                Label("查看 / 管理在线音乐源（\(model.onlineSources.sources.count)）", systemImage: "slider.horizontal.3")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(C.accent)
-                    .padding(.horizontal, 14)
-                    .frame(height: 38)
-                    .background(C.accentSoft, in: Capsule(style: .continuous))
-            }
-            .buttonStyle(PressScaleStyle(scale: 0.96))
-            .padding(.top, 4)
-            Text("试听为临时在线播放：不写云盘库 / 本地音乐 / 最近播放 / 同步；上传云盘仅 PC / Android 提供。")
-                .font(.system(size: 11))
-                .foregroundStyle(C.sub.opacity(0.8))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 10)
-                .padding(.top, 4)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // 按用户要求：去掉提示词，搜索页只保留搜索框 / 聚合结果；不放大段说明与管理按钮（管理音源在右上角）。
+        Color.clear
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var resultHeader: some View {
@@ -216,21 +186,11 @@ struct OnlineSearchView: View {
             Image(systemName: "music.note.list")
                 .font(.system(size: 30))
                 .foregroundStyle(C.sub)
-            Text("没有搜索到结果")
+            Text("没有找到结果")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(C.text)
-            Text("可能所有搜索源都失败了，或该关键词没有结果；可换一个关键词，或到「管理音源」测试连接。")
-                .font(.system(size: 12))
-                .foregroundStyle(C.sub)
-                .multilineTextAlignment(.center)
-            Button("管理在线音乐源") {
-                showSources = true
-            }
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(C.accent)
-            .padding(.top, 2)
         }
-        .padding(.top, 50)
+        .padding(.top, 70)
     }
 
     private var errorsCard: some View {

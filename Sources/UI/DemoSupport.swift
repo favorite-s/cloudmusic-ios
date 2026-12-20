@@ -338,8 +338,6 @@ extension AppModel {
             page = .settings
         case "drawer":
             isDrawerOpen = true
-        case "support":
-            isShowingSupport = true
         case "search":
             searchText = "许嵩"
         case "player", "lyrics":
