@@ -2,7 +2,7 @@
 
 - 日期：2026-12-20（Asia/Shanghai）
 - 仓库：https://github.com/favorite-s/cloudmusic-ios （`main` 分支，public）
-- 代码提交：`4522ddf26c3bdeec37c175d5cecce094cdeebad9`（`main`；最终构建/截图即此提交，之后的文档与截图提交不改代码）
+- 代码提交：`46e20943c459462288a67a6953d075b9a19828ec`（`main`；最终构建/截图即此提交，之后的文档与截图提交不改代码）
 - 目标：iPhone / iOS 16.0+，版本 **2.0.0 (20)**，Bundle ID `com.yunpanyinyue.cloudmusic`
 
 > 结论先说：**云构建、31 项逻辑/加密单测、19 张模拟器界面截图全部通过**；未签名 IPA 已产出并校验结构。
@@ -11,8 +11,8 @@
 ## 1. 云构建（GitHub Actions）
 
 - Workflow：`.github/workflows/build.yml`（push `main` 自动触发）
-- 运行：**#50574142996** — https://github.com/favorite-s/cloudmusic-ios/actions/runs/50574142996
-- 结果：**success**（2026-12-20 11:10 UTC 左右完成）
+- 运行：**#50574897789** — https://github.com/favorite-s/cloudmusic-ios/actions/runs/50574897789
+- 结果：**success**（2026-12-20 11:20 UTC 左右完成）
 - 环境：GitHub 托管 `macos-15` runner，Xcode 16.4，iPhoneOS 18.5 SDK，Swift 5 模式，Release `-sdk iphoneos`（arm64）
 - 构建命令：
 
@@ -26,10 +26,10 @@
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
   ```
 
-- 产物（Artifact `CloudMusic-unsigned-ipa`，ID `17344488435`）：
-  - `CloudMusic-2.0.0-unsigned.ipa`：**1,923,427 字节**
-  - SHA-256：`3ad87a4ebe949f1358d486f8d0d7c9cedebc19a3aec50edabc3e45a86a2e033d`
-  - 原始 artifact zip：`CloudMusic-2.0.0-ipa.zip`，1,914,097 字节，SHA-256 `b95eae8ff8302b9cf9a2f06d3c1a0118059ec80e4937e27a5f8421780fb7aefc`
+- 产物（Artifact `CloudMusic-unsigned-ipa`，ID `17345126459`）：
+  - `CloudMusic-2.0.0-unsigned.ipa`：**1,924,086 字节**
+  - SHA-256：`a7291667eab99839121e88c3bd0053e339cc413733b4a517d7b3a6f4eedb7870`
+  - 原始 artifact zip：`CloudMusic-2.0.0-ipa.zip`，1,913,925 字节，SHA-256 `ad518a551aeff0aedb100e03f2e478e47dfedea0937ddedf9cb836ddd0211635`
 - IPA 结构校验（本地 Python zipfile + plistlib）：
   - `Payload/CloudMusic.app/`：`CloudMusic`（可执行文件 4,995,416 字节）、`Info.plist`、`Assets.car`、`AppIcon60x60@2x.png`、`PkgInfo`
   - `CFBundleIdentifier = com.yunpanyinyue.cloudmusic`
@@ -62,7 +62,7 @@ Executed 31 tests, with 0 failures (0 unexpected)
 ## 3. 模拟器 UI 走查（19 张截图）
 
 - Workflow：`.github/workflows/ui-snapshots.yml`（手动 `workflow_dispatch`；只在模拟器里用 `-uiDemo` 注入演示数据，不连云盘、不动真实账号）
-- 运行：**#50574150748** — https://github.com/favorite-s/cloudmusic-ios/actions/runs/50574150748
+- 运行：**#50574904666** — https://github.com/favorite-s/cloudmusic-ios/actions/runs/50574904666
 - 结果：**success**；设备：iPhone 模拟器（1179×2556）、iOS 18.5 runtime；19 张截图全部采集并上传
 - 截图存放在 `docs/screenshots/`（640px 宽 JPEG；交付文件夹里另附原始 PNG）：
   `00-welcome`、`01-main`、`02-favorites`、`03-player`、`04-lyrics`、`05-settings`、`06-settings-light`、`07-drawer`、`08-light-player`、`09-support`、`10-downloaded`、`11-deleted`、`12-search`、`13-login`、`14-settings-library`、`15-settings-cache`、`16-settings-sync`、`17-settings-diagnostics`、`18-settings-about`
@@ -74,10 +74,11 @@ Executed 31 tests, with 0 failures (0 unexpected)
 
 ### 3.1 登录页走查记录
 
-- 首次试跑（run #50571893271）：欢迎页正常；登录页加载成功，但旧版 `login_fix.js` 只按 `#udb_login` 找 iframe，页面未适配（整页桌面登录页缩得很小）。
-- 修复：按 `iframe[src*="open.e.189.cn"] / login / oauth` 兜底查找登录 iframe，增加 documentEnd 二次注入，并加诊断输出。
-- 第二次走查（run #50573358544，`13-login.png` + 日志）：见交付前最终记录（本文件在走查完成后更新）。
-- 登录成功后的真实流程（扫码/短信/滑块 → Cookie → `getUserBriefInfo` → 自动进入曲库 → 扫描 → 同步）需要在真机/可交互环境完成；本机因云盘 Cookie 绑定 IP（`check ip error - curIp=…, cookiesIp=…`）无法复用已有电脑/手机登录态。
+- 首次试跑（run #50571893271）：欢迎页正常；登录页加载成功，但旧版 `login_fix.js` 只按 `#udb_login` 找 iframe 且路径判断写死 `/web/login`，实际页面是 `/web/login.html`，导致整页桌面登录页缩得很小。
+- 中途调试（run #50573358544）：确认 `udb_login` iframe 存在（src 为 `cloud.189.cn/api/portal/loginUrl.action?...`）；改 JS 隐藏父页面时 `backdrop` 生效但受站点布局/z-index 影响仍显示桌面页 —— 放弃改 DOM 的思路。
+- **最终方案（run #50574904666，`13-login.png`）**：保留登录页原样（仅在 `open.e.189.cn` iframe 内注入滑块 touch→mouse 桥接），用原生 `WKWebView.pageZoom = 2.0` 放大 + `scrollIntoView({block:'start', inline:'start'})` 对齐到 `udb_login` iframe。截图（`13-login.png`）确认：页面标题栏 / 提示条正常；二维码登录框完整显示（扫码登录、账号登录两个 tab、二维码、“30 天内自动登录”、帮助），不再被横向裁切；右下角有「适应屏幕 / 放大登录框」切换按钮，也支持双指缩放。诊断行（仅 `-uiDemo` 显示）为 `zoom:1, iw:490, frames:["udb_login|..."]`。
+- 登录成功后的真实流程（扫码/短信/滑块 → Cookie → `getUserBriefInfo` → 自动进入曲库 → 扫描 → 同步）需要在真机/可交互环境完成；本机因云盘 Cookie 绑定 IP（`check ip error - curIp=…, cookiesIp=…`）无法复用已有电脑/手机登录态。**滑块触摸桥与真实登录成功后的自动跳转尚未实测。**
+- 自动登录判断设计：WKWebView Cookie 含 `COOKIE_LOGIN_USER` + 登录 iframe 消失（或父页面跳到主页面）→ `getUserBriefInfo` 验证 → 进曲库；另有 1.8 秒轮询兜底，用户也可点右上角「读取登录状态」手动触发。
 
 ## 4. 需要你在真机确认的清单
 
