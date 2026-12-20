@@ -1,4 +1,4 @@
-# 云盘音乐 · iOS 2.0.2
+# 云盘音乐 · iOS 2.1.0
 
 天翼云盘私人音乐播放器（iPhone / iOS 16+）。以 **手机版 9.17.0** 和 **电脑版 1.0.0** 的界面、功能、设置与同步标准为参考，重新写的原生 SwiftUI 版本；在 Windows 上通过 GitHub Actions 的 macOS 构建机产出**未签名 IPA**，用你自己的证书签名安装即可。
 
@@ -8,20 +8,28 @@
 
 | 文件 | 说明 |
 |---|---|
-| `dist/CloudMusic-2.0.2-unsigned.ipa` | **未签名 IPA**（签名用） |
-| `dist/CloudMusic-2.0.2-ipa.zip` | 同上（GitHub Actions Artifact 原包） |
+| `dist/CloudMusic-2.1.0-unsigned.ipa` | **未签名 IPA**（签名用） |
+| `dist/CloudMusic-2.1.0-ipa.zip` | 同上（GitHub Actions Artifact 原包） |
 | `README.md` | 本说明 |
 | `使用说明.md` | 面向使用的简短步骤（安装、登录、同步、设置） |
 | `docs/ONLINE-DEBUG.md` | **在线调试**：局域网 HTTP 接口、curl 示例、安全与排查 |
-| `docs/VERIFICATION-2.0.2.md` | **当前版验证**：构建 / 单测 / 真机在线调试发现 ATS 问题并修复的记录 |
-| `docs/` | 同步协议、功能对照、[2.0.1 验证记录](docs/VERIFICATION.md)、21 张界面截图 |
+| `docs/VERIFICATION-2.1.0.md` | **当前版验证**：操作手势 / 扫光 / 底栏 / 我喜欢的排序 + 构建与单测、对拍 |
+| `docs/VERIFICATION-2.0.2.md` | 上一版：真机在线调试发现 ATS 问题并修复的记录 |
+| `docs/` | 同步协议、功能对照、[2.0.1 验证记录](docs/VERIFICATION.md)、22 张界面截图 |
 | `Sources/` | Swift 源码（SwiftUI + AVFoundation） |
 | `Tests/LogicTests.swift` | 命名整理 / LRC / 同步合并的纯逻辑单测 |
 | `.github/workflows/build.yml` | 云构建 + 单测 + 打包 IPA |
 
-历史提交：`v1.2` 是更早的云盘原型（只有扫描/播放/歌词雏形）；`v2.0.0` 为重写版；`v2.0.1` 增加「扫描边扫边出」与「局域网在线调试」；**`v2.0.2` 修复 iOS ATS 配置导致的云同步 ATS 报错**（并让在线调试服务断线自动重建）。
+历史提交：`v1.2` 是更早的云盘原型（只有扫描/播放/歌词雏形）；`v2.0.0` 为重写版；`v2.0.1` 增加「扫描边扫边出」与「局域网在线调试」；`v2.0.2` 修复 iOS ATS 配置导致的云同步 ATS 报错；**`v2.1.0` 对齐 Android 播放页手势 / 平滑扫光 / 底部播放条 / 「我喜欢的」按收藏时间排序**（与 Android、PC 三方统一 id-first tie-break）。
 
 > **2.0.2 修复重点**：iOS 10+ 的 ATS 规则里，只要 `NSAllowsArbitraryLoadsInWebContent` 等细分键存在，`NSAllowsArbitraryLoads` 就会被忽略 → `URLSession` 下载云盘同步名单里的 `http://` 直链时报 `The resource could not be loaded because the App Transport Security policy requires the use of a secure connection.`。2.0.2 去掉 `NSAllowsArbitraryLoadsInWebContent`，只保留 `NSAllowsArbitraryLoads: true`（登录页是 HTTPS，WKWebView 仍正常）。
+
+> **2.1.0 更新重点**：
+> - **封面页 / 歌词页手势对齐 Android**：封面页整个上半区轻点或上滑 → 歌词页；歌词页点某句跳到该句、点空白处或顶部下滑 → 回封面页（从歌词中间下滑仍只滚动歌词）；右上角「歌词 / 封面」按钮保留。
+> - **扫光平滑**：播放进度每 0.1s 一次，扫光用 `TimelineView(.animation)` 按帧外推（最多 0.85s），不再 4Hz 一跳；封面页两行歌词、歌词页当前行、底部播放条歌词都生效。封面碟片旋转也改为 60Hz。
+> - **底部播放条对齐 Android**：左侧旋转圆形封面 + 外圈进度描边（高亮为歌词颜色）；歌名 + 卡拉 OK 扫光歌词（无歌词回落「歌手 · 大小」）；上一首 / 播放 / 下一首改为 36 / 48 / 36 圆底按钮（播放为主题蓝）；去掉旧的顶部进度线。
+> - **播放页下方对齐 Android**：进度条 + 右侧「当前/总长」一行；偏移只保留「歌词 -0.5s」「歌词 +0.5s」两个胶囊（长按任一胶囊归零，替代原来的中间偏移数值）；「换歌词 / 下载」改为两个等宽纯文字按钮；颜色 6 点；控制行改为 36 / 48 / 72 / 48 / 36 圆底玻璃按钮。
+> - **「我喜欢的」排序**：固定按收藏时间 `addedAt` 新→旧（组内最大 addedAt），0 时间垫后；同时间按 `代表行 song id 字符串 → rawName → size → titleKey`（UTF-16 code unit，降序）稳定兜底（三端统一 id-first）；不受本地 sortMode 影响，搜索只过滤。
 
 ## 相对 1.2 的改动（对齐手机 / 电脑两版）
 
@@ -42,7 +50,7 @@
 
 ## 界面预览
 
-截图来自 iOS 模拟器（`-uiDemo` 演示数据：封面为生成的抽象图，歌词为演示占位歌词，不代表真实曲库内容）。完整 21 张见 [`docs/screenshots/`](docs/screenshots/)。
+截图来自 iOS 模拟器（`-uiDemo` 演示数据：封面为生成的抽象图，歌词为演示占位歌词，不代表真实曲库内容）。完整 22 张见 [`docs/screenshots/`](docs/screenshots/)。
 
 | 主界面（深色） | 正在播放（封面页） |
 |---|---|
@@ -59,8 +67,10 @@
 | ![搜索](docs/screenshots/12-search.jpg) | ![欢迎](docs/screenshots/00-welcome.jpg) |
 | **2.0.1 新增 · 扫描边扫边出** | **2.0.1 新增 · 在线调试** |
 | ![扫描中](docs/screenshots/19-scanning.jpg) | ![在线调试](docs/screenshots/20-settings-debug.jpg) |
+| **2.1.0 · 我喜欢的（按收藏时间）+ 新底部播放条** | **2.1.0 · 播放页下方（对齐 Android）** |
+| ![底栏](docs/screenshots/21-main-playing.jpg) | ![播放页](docs/screenshots/03-player.jpg) |
 
-更多：`00-welcome`、`06-settings-light`、`13-login`、`14-settings-library`、`15-settings-cache`、`16-settings-sync`、`17-settings-diagnostics`、`18-settings-about`、`19-scanning`（扫描边扫边出）、`20-settings-debug`（在线调试）。
+更多：`00-welcome`、`06-settings-light`、`13-login`、`14-settings-library`、`15-settings-cache`、`16-settings-sync`、`17-settings-diagnostics`、`18-settings-about`、`19-scanning`（扫描边扫边出）、`20-settings-debug`（在线调试）、`21-main-playing`（我喜欢的 + 底部播放条）。
 
 ## 环境与安装
 
@@ -76,7 +86,7 @@
 1. 登录：登录页沿用手机版的桌面登录页适配（只显示登录 iframe，滑块触摸桥接），登录成功自动进入曲库；登录态保存在本机，下次打开自动恢复。
 2. 扫描：进入后若曲库为空会自动扫描；也可点右上角蓝色「扫描」重新扫描。扫描只读取天翼云盘**根目录及子文件夹**里的音频文件，过滤非音乐和超大/过小文件。**扫描时边扫边出**：每读完一个文件夹就把新发现的歌实时放进列表；若中途失败会自动恢复扫描前的旧曲库，可再扫描一次。
 3. 播放：轻点列表中的歌即开始播放并进入「正在播放」；列表右侧可一键下载、点小心心收藏；长按歌曲可收藏 / 下载 / 删除等。
-4. 歌词：播放时自动匹配歌词；点封面或右上角「歌词」进入全屏歌词；在正在播放页点「换歌词」可搜索其他版本，或点「编辑歌词」手动粘贴 LRC；「歌词 -0.5s / +0.5s」调整偏移（点中间偏移数值归零）。
+4. 歌词与播放页手势（对齐 Android）：在封面页轻点上半区（封面 / 标题 / 两行歌词 / 空白）或上滑 → 进入全屏歌词；在歌词页点某句歌词 → 跳到该句；点歌词空白处，或在歌词页顶部区域下滑 → 回到封面页（在歌词列表中间下滑仍只滚动歌词）；右上角「歌词 / 封面」按钮同样可切换。在正在播放页点「换歌词」可搜索其他版本，或点「编辑歌词」手动粘贴 LRC；「歌词 -0.5s / +0.5s」调整偏移，**长按任一偏移胶囊**可归零。
 5. 同步：收藏、改歌词、调歌词偏移、删除 / 恢复都会在 0.7 秒后自动同步到云盘。只要手机和电脑登录的是**同一个天翼云盘账号**，就会共用同一份名单文件并自动合并。
 
 ## 云同步（与手机 9.13+ / 电脑版共用）
@@ -198,6 +208,7 @@ App 只访问你自己的天翼云盘账号（登录、列目录、取直链、�
 
 ## 版本
 
+- **2.1.0 (30)** · 2026-12-20：对齐 Android 的封面/歌词页手势；帧级平滑扫光；底部播放条改为旋转碟片（外圈进度）+ 扫光歌词 + 圆底按钮；播放页下方改为 Android 布局（一行进度/时间、两个偏移胶囊、文字工具行、玻璃圆底控制行）；「我喜欢的」按收藏时间新→旧（三端统一 id-first tie-break）。
 - **2.0.2 (22)** · 2026-12-20：修复 ATS 配置（去掉 `NSAllowsArbitraryLoadsInWebContent`，恢复 `NSAllowsArbitraryLoads`）→ 修复真机「自动同步未生效：…App Transport Security policy requires…」；在线调试服务在回前台 / 网络切换导致 `NWListener` DefunctConnection 时自动重建（最多 5 次）。
 - **2.0.1 (21)** · 2026-12-20：扫描边扫边出（逐文件夹增量刷新，失败恢复旧曲库）；新增局域网「在线调试」HTTP 服务（状态 / 实时歌单 / 日志 / 截图 / 扫描·同步·播放动作），设置里可开关。
 - **2.0.0 (20)** · 2026-12-20：iOS 原生重写（对齐手机 9.17.0 / 电脑 1.0.0 功能 + 同步标准 v2）。

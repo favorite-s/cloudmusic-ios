@@ -407,6 +407,10 @@ final class SyncLogicTests: XCTestCase {
         XCTAssertTrue(SyncLogic.favoriteMatched(FavoriteItem(songId: "new-id", name: "whatever", size: 0, addedAt: 1), song: song))
         XCTAssertTrue(SyncLogic.favoriteMatched(FavoriteItem(songId: nil, name: "a.mp3", size: 1000, addedAt: 1), song: song))
         XCTAssertFalse(SyncLogic.favoriteMatched(FavoriteItem(songId: "old-id", name: "a.mp3", size: 999, addedAt: 1), song: song))
+        // 三端统一：有 id 的收藏严格按 id，同名同大小的其他副本不再算已收藏。
+        XCTAssertFalse(SyncLogic.favoriteMatched(FavoriteItem(songId: "other-id", name: "a.mp3", size: 1000, addedAt: 1), song: song))
+        // 缺 id 的旧收藏才回退到同名+同大小。
+        XCTAssertFalse(SyncLogic.favoriteMatched(FavoriteItem(songId: nil, name: "a.mp3", size: 999, addedAt: 1), song: song))
     }
 
     func testDeletedLookup() {

@@ -400,9 +400,13 @@ enum SyncLogic {
     }
 
     /// 同一 key 的收藏是否命中（用于界面心形状态）：先看 id，再看文件名。
+    /// 收藏记录与曲目是否匹配（三端统一：id 为唯一权威）。
+    /// - 有 songId 的收藏：只按 id 匹配；不再用同名+同大小回退，否则会把同名同大小的其他副本
+    ///   误判为已收藏（心形、合并代表、组内 max addedAt、排序都会和 Android 不一致）。
+    /// - 只有缺 id 的旧收藏/旧墓碑：才回退到 同名 + 同大小（大小缺失时只比名字）。
     static func favoriteMatched(_ favorite: FavoriteItem, song: Song) -> Bool {
         if let fid = favorite.songId, !fid.isEmpty {
-            if fid == song.id { return true }
+            return fid == song.id
         }
         if favorite.name == song.name {
             if favorite.size <= 0 || song.size <= 0 { return true }
