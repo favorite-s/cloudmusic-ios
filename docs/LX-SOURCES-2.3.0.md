@@ -113,4 +113,5 @@
 - 试听：App 内已实测 **汽水「晴天（杰伦）」320k m4a（HYW）**：2169ms，`isPlaying=true`、`isPreparing=false`、`error=""`；命令行探针 Range 探测 206 audio/mp4 通过（2520ms）。酷我「晴天」首轮 flac 573ms 成功；复跑时上游 410 死链，回退其它脚本失败，归为部分源失败（不交付 410）。
 - 上传云盘：**本轮 iOS 未含**（如实注明；仅 PC / Android 已有）。
 - 构建 / 单测 / 截图：见 §1、§3 与 `docs/CLOUD-REFRESH-B-2.3.0.md`（B 后 38 单测）；**未 tag、未 push main、未发布、未改正式交付**。
+- 最终测试构建（含 B）：**#50609588369**（commit `90b792f`，分支 `lx-sources`）**success**，**38/38 单测通过**；IPA 2,466,071 字节 SHA-256 `4651bd423aff5179b624b0a3256cfb1659326dca1049823254323bb53b72dc22`（测试包，不发布）。B 的 2 条合并单测见 `docs/CLOUD-REFRESH-B-2.3.0.md`；B 无 UI 改动，28 屏沿用 #50608015335。
 - 已知差异：iOS 搜索目前顺序聚合（PC 正在做并行 / 大小显示 / normalized name+size 去重 / 无损优先 / 保留搜索状态 —— 本轮仅 PC，iOS 后续按最终口径跟进）；iOS 试听是临时直链 AVPlayer，不写云盘队列 / 曲库 / 本地音乐 / 最近播放 / 同步；iOS 无上传；iOS 无在线 GD/flac 源（只 LX）。

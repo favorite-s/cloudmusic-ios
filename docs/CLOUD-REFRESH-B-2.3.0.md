@@ -51,7 +51,8 @@
 
 ## 4. 构建 / 验证
 
-- 构建 run：**#50609282890**（commit `4d531ce`，分支 `lx-sources`）；结果见回执（预期 38/38 单测）。
+- 构建 run：**#50609588369**（commit `90b792f`，分支 `lx-sources`）：**success**，**38/38 单测通过**；IPA 2,466,071 字节 SHA-256 `4651bd423aff5179b624b0a3256cfb1659326dca1049823254323bb53b72dc22`（测试分支构建，未发布）。`lx-probe` job 同 run success。
+- 首轮 B 构建 #50609282890（4d531ce）在新增单测上失败 2 处（同批目录里新 fileId 重复出现时第二条把刚加的 name 改掉）；已修 `CloudFolderRefreshLogic`：`seenNew` 命中直接跳过 → 90b792f 后 38/38 通过。
 - 模拟器 UI：B 无界面改动；沿用 2.3.0 LX 快照 run **#50608015335**（commit `8924cdc`，28 屏 success）。B 的编译 / 单测由 build run 验证。
 - **未实测（需真机云盘）**：真实账号 `/云盘音乐` 目录定位 + 轻量 list + 合并 + 新增 toast + 20s 定时 / 前台触发；因为 Actions 模拟器无天翼云盘登录态、demo 模式 `isDemo` 跳过。可在真机登录后：把一首新音频上传到 `/云盘音乐`（PC/Android）→ 切回 App 前台 / 手动 `POST /action/cloud-refresh` → 应见「云盘音乐新增 1 首」、曲库即时出现、`/status.cloudFolderRefresh.lastAdded=1`；不重启，不扫描；`/云盘音乐` 无该文件或上传失败时曲库保持不变（只日志）。
 - **未实测**：删除收敛未实现（设计如此；iOS 扫描根为 `/`）；上传前查重未实现（iOS 无上传）；A 整理文件夹未实现。
