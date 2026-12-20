@@ -50,14 +50,22 @@ extension AppModel {
         persistedSync.dirty = true
         persistedSync.changedAt = now
         syncRetryCount = 0
-        syncRetryTask?.cancel()
+        // 注意：当 syncNow 正在某个 debounce/retry Task 里运行时，绝不能 cancel 它——
+        // 之前这里无条件 cancel 会把正在进行的网络请求打断成 URLError.cancelled（“已取消”），
+        // 然后失败 Toast + 重试。运行中只标记 syncAgain，由 defer 统一再排下一轮。
+        if !syncIsRunning { syncRetryTask?.cancel() }
         StoreIO.save(persistedSync, to: AppPaths.sync)
         scheduleSync(delay: 0.7)
     }
 
     func scheduleSync(delay: TimeInterval) {
         guard !isDemo, authState == .loggedIn, !accountKey.isEmpty else { return }
+        if syncIsRunning {
+            syncAgain = true
+            return
+        }
         syncDebounceTask?.cancel()
+        syncRetryTask?.cancel()
         let nanos = UInt64(max(0.0, delay) * 1_000_000_000.0)
         syncDebounceTask = Task { [weak self] in
             do {
@@ -91,15 +99,26 @@ extension AppModel {
     // MARK: - Manual entry
 
     func requestManualSync() {
-        syncRetryTask?.cancel()
-        syncDebounceTask?.cancel()
-        syncRetryCount = 0
         if syncIsRunning {
             syncAgain = true
             showToast("正在同步，完成后会显示结果")
             return
         }
+        syncRetryTask?.cancel()
+        syncDebounceTask?.cancel()
+        syncRetryCount = 0
         Task { await self.syncNow(manual: true) }
+    }
+
+    /// 取消不是失败：换页 / 新改动触发重排、App 退后台、URLSession 取消都可能抛 cancelled。
+    /// 不能把它写进 lastError、弹“自动同步未生效：已取消”，也不能当普通失败疯狂重试。
+    private func isSyncCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let u = error as? URLError, u.code == .cancelled { return true }
+        let ns = error as NSError
+        if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return true }
+        let msg = error.localizedDescription
+        return msg == "已取消" || msg.localizedCaseInsensitiveContains("cancelled")
     }
 
     // MARK: - Main sync (merge-first v2)
@@ -275,6 +294,14 @@ extension AppModel {
             }
         } catch {
             if gen != syncGeneration || accountKey != accountAtStart { return }
+            if isSyncCancellation(error) {
+                // 设备层 / 账号层都可能有新改动：不在本地失败，清静地按退避重试（不弹错误 Toast）。
+                DiagLog.log("sync", "cancelled (ignored, not a failure)")
+                if !manual, persistedSync.dirty || persistedSync.changedAt != startedChangedAt {
+                    scheduleSyncRetry()
+                }
+                return
+            }
             let message = error.localizedDescription
             persistedSync.lastError = message
             persistedSync.lastSyncAt = nowMillis()

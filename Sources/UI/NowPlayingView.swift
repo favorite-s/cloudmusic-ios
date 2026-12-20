@@ -606,7 +606,8 @@ struct SpinningDisc: View {
                     .allowsHitTesting(false)
             }
             .frame(width: side, height: side)
-            .shadow(color: .black.opacity(0.45), radius: 30, x: 0, y: 18)
+            // 不再给整个可旋转合成层挂 .shadow：阴影会造成每帧离屏重算。
+            // 立体感由上面那张静止的模糊黑圆提供（它在 TimelineView 之外，只画一次）。
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
         .aspectRatio(1, contentMode: .fit)
