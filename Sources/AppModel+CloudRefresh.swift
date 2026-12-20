@@ -21,7 +21,8 @@ extension AppModel {
                 do { try await Task.sleep(nanoseconds: 20_000_000_000) } catch { break }
                 guard let self, !Task.isCancelled else { break }
                 guard self.appIsActive, self.authState == .loggedIn, !self.isDemo,
-                      !self.accountKey.isEmpty, !self.isScanning else { continue }
+                      !self.accountKey.isEmpty, !self.isScanning,
+                      !self.syncIsRunning, !self.persistedSync.dirty else { continue }
                 await self.refreshCloudFolderLight(reason: "timer")
             }
         }
@@ -48,7 +49,8 @@ extension AppModel {
     func scheduleCloudFolderRefresh(reason: String, force: Bool = false) {
         guard appIsActive, authState == .loggedIn, !isDemo, !accountKey.isEmpty, !isScanning else { return }
         // 2.3.8：同步进行中先不跑 B（list /云盘音乐 12 页很吃网络）；同步结束后的 20s 定时器会补上。
-        guard !syncIsRunning else { return }
+        guard !syncIsRunning, !syncInProgress, !persistedSync.dirty,
+              !needsForegroundSyncCheck(threshold: 60) else { return }
         // 只在云盘音乐首页可见时做：设置页 / 播放页 / 抽屉打开时不做，回列表时再触发（避免与设置滚动 / 播放抢主线程）。
         guard page == .library, !isPlayerPresented else { return }
         if cloudFolderRefreshRunning { return }
@@ -66,7 +68,9 @@ extension AppModel {
     /// 不删除（扫描根 `/` != `/云盘音乐`）；不新增任何共享字段；失败只 DiagLog。
     func refreshCloudFolderLight(reason: String) async {
         guard appIsActive, authState == .loggedIn, !isDemo, !accountKey.isEmpty, !isScanning else { return }
-        guard !syncIsRunning else { return }
+        if reason != "debug" {
+            guard !syncIsRunning, !syncInProgress, !persistedSync.dirty else { return }
+        }
         guard scanBackupSongs == nil else { return }
         if reason != "debug" {
             // 设置 / 播放页 / 抽屉不刷新；debug 手动触发例外。
