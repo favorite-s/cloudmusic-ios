@@ -225,6 +225,8 @@ extension AppModel {
 
         defer {
             if gen == syncGeneration {
+                syncLastTookMs = elapsedMs()
+                syncLastTrigger = manual ? "manual" : "auto"
                 syncIsRunning = false
                 syncInProgress = false
                 if syncAgain {

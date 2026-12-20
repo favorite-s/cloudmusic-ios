@@ -595,7 +595,9 @@ final class DebugServer: ObservableObject {
             "lastSyncAt": m.persistedSync.lastSyncAt,
             "lastError": m.persistedSync.lastError,
             "status": m.syncStatusShort,
-            "statusLine": m.syncStatusLine
+            "statusLine": m.syncStatusLine,
+            "lastTookMs": m.syncLastTookMs,
+            "lastTrigger": m.syncLastTrigger
         ]
         let cache: [String: Any] = [
             "lyricFiles": stats.lyricFiles, "lyricBytes": stats.lyricBytes,

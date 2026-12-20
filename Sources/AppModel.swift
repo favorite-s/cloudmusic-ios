@@ -184,6 +184,9 @@ final class AppModel: ObservableObject {
     var syncAgain = false
     /// 当前这轮 sync 开始时的 persistedSync.changedAt；用于合并 sync 期间的重复触发（只有本地数据真的变了才排下一轮）。
     var syncStartedChangedAt: Int64 = 0
+    /// 2.3.8：上一轮 sync 耗时 / 触发方式（仅诊断展示，不参与同步数据）。
+    var syncLastTookMs: Int = 0
+    var syncLastTrigger: String = ""
 
     var player: AVPlayer?
     var playerItem: AVPlayerItem?
