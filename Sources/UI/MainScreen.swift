@@ -1106,7 +1106,8 @@ struct PlayerBar: View {
                         Image(systemName: systemName)
                             .font(.system(size: icon, weight: .bold))
                             .foregroundStyle(.white)
-                            .offset(x: model.isPlaying ? 0 : 1.5)
+                            // 不再手动右移 1.5pt：SF Symbols 自带光学对齐，之前的 Android 式偏移让 play.fill
+                            // 在蓝色圆里明显偏右（pause.fill 偏移 0 时是正的）。居中交给 ZStack。
                     }
                 } else {
                     Circle()

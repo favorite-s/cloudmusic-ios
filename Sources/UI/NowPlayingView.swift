@@ -505,7 +505,8 @@ struct NowPlayingView: View {
                         Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
                             .font(.system(size: 29, weight: .bold))
                             .foregroundStyle(.white)
-                            .offset(x: model.isPlaying ? 0 : 2.5)
+                            // 去掉 Android 式 2.5pt 右移：SF Symbols play.fill 自身已光学对齐，
+                            // 再 += 偏移会在 72pt 蓝色圆里明显偏右；pause.fill 不加偏移时居中。
                     }
                 }
                 .frame(width: 72, height: 72)
