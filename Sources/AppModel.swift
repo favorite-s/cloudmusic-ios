@@ -33,8 +33,8 @@ struct ExportedFile: Identifiable {
 final class AppModel: ObservableObject {
     static let shared = AppModel()
 
-    static let appVersion = "2.2.4"
-    static let appBuild = "44"
+    static let appVersion = "2.3.0"
+    static let appBuild = "45"
 
     // MARK: Auth
     @Published var authState: AuthState = .checking
@@ -120,6 +120,13 @@ final class AppModel: ObservableObject {
     @Published var playbackError: String?
     @Published var lyricOffsetMs = 0
 
+    // MARK: Online music sources (user-configured LX scripts; defaults empty)
+    @Published var onlineSources = OnlineSourcesConfig.empty
+    @Published var onlineSheet: OnlineSheet?
+    /// 当前“在线试听”歌曲的直链 / 播放头（只在内存；不写云盘库 / 本地音乐 / 最近播放）。
+    var onlineStreamURLs: [String: URL] = [:]
+    var onlineStreamHeaders: [String: [String: String]] = [:]
+
     // MARK: Internal runtime state
     var didBootstrap = false
     var isDemo = false
@@ -175,6 +182,7 @@ final class AppModel: ObservableObject {
             settings = s
         }
         DiagLog.enabled = settings.diagEnabled
+        onlineSources = OnlineSourcesStore.load()
 
         // 云盘曲库现在按账号存（accounts/<key>/library.json），在 applyAccountIdentity 里加载。
         if let list = StoreIO.load([RecentItem].self, from: AppPaths.recent) { recent = list }

@@ -218,6 +218,11 @@ extension AppModel {
 
     // MARK: - Starting playback
 
+    /// LX 在线试听：不改队列 / 不写曲库，直接用解析好的 URL 播放；currentSong 是临时 lx: 歌曲。
+    func playOnlineSong(_ song: Song, url: URL) {
+        startPlayback(song: song, autoplay: true, startAt: 0)
+    }
+
     private func startPlayback(song: Song, autoplay: Bool, startAt: Double?) {
         let gen = loadGeneration &+ 1
         loadGeneration = gen
@@ -238,11 +243,19 @@ extension AppModel {
         lyricOffsetMs = offset(for: song)
         currentCover = CoverStore.shared.cached(song)
         currentCoverTint = currentCover?.dominantTint ?? Color(hex: 0x2B5BFF)
-        recordRecent(song)
-        loadCoverForCurrent(song, gen: gen)
+        if !isOnlineSong(song) {
+            recordRecent(song)
+            loadCoverForCurrent(song, gen: gen)
+        }
         loadLyrics(for: song)
-        savePlaybackState()
+        if !isOnlineSong(song) { savePlaybackState() }
         updateNowPlayingInfo()
+
+        if isOnlineSong(song), let onlineURL = onlineStreamURLs[song.id] {
+            DiagLog.log("player", "online lx source \(song.name)")
+            beginPlayback(url: onlineURL, isLocal: true, autoplay: autoplay, startAt: startAt, gen: gen)
+            return
+        }
 
         if let local = localAudioURL(for: song) {
             DiagLog.log("player", "local source \(song.name)")
@@ -287,7 +300,13 @@ extension AppModel {
 
         let asset: AVURLAsset
         if isLocal {
-            asset = AVURLAsset(url: url)
+            let headers = currentSong.flatMap { onlineStreamHeaders[$0.id] } ?? [:]
+            if !headers.isEmpty {
+                // LX 试听直链可能需要 UA / Referer；用 AVURLAsset 的 HTTP 头选项直接播放。
+                asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+            } else {
+                asset = AVURLAsset(url: url)
+            }
             streamLoader = nil
         } else {
             let (a, loader) = StreamLoader.makeAsset(for: url, cookie: SessionStore.shared.cookieHeader())
@@ -551,7 +570,7 @@ extension AppModel {
     }
 
     func savePlaybackState() {
-        guard let song = currentSong else { return }
+        guard let song = currentSong, !isOnlineSong(song) else { return }
         playbackSnapshot = PlaybackSnapshot(songId: song.id, songName: song.name,
                                              position: progress, mode: playMode.rawValue,
                                              updatedAt: nowMillis())

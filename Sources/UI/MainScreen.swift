@@ -41,6 +41,14 @@ struct LoggedInRoot: View {
         }
         .animation(.spring(response: 0.42, dampingFraction: 0.88), value: model.isPlayerPresented)
         .animation(.spring(response: 0.38, dampingFraction: 0.9), value: model.isDrawerOpen)
+        .sheet(item: $model.onlineSheet) { sheet in
+            switch sheet {
+            case .search:
+                OnlineSearchView()
+            case .sources:
+                OnlineSourcesView()
+            }
+        }
     }
 }
 
@@ -191,6 +199,11 @@ struct LibraryPage: View {
                 .minimumScaleFactor(0.75)
             Spacer(minLength: 4)
             if model.page == .library {
+                CircleIconButton(systemName: "globe", size: 40, iconSize: 15) {
+                    Haptic.tap()
+                    model.onlineSheet = .search
+                }
+                .accessibilityLabel("在线搜索（LX）")
                 CircleIconButton(systemName: "arrow.up.arrow.down", size: 40, iconSize: 15) {
                     Haptic.tap()
                     showSort = true

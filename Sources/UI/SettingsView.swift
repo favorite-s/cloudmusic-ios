@@ -21,6 +21,7 @@ struct SettingsView: View {
                         libraryCard.id("library")
                         cacheCard.id("cache")
                         syncCard.id("sync")
+                        onlineCard.id("online")
                         diagnosticsCard.id("diagnostics")
                         debugCard.id("debug")
                         aboutCard.id("about")
@@ -357,6 +358,30 @@ struct SettingsView: View {
 
             if model.settings.showHints {
                 hintText("收藏、自定义歌词、歌词偏移与已删除记录（含恢复记录）都保存在云盘根目录同一份「云盘音乐收藏名单-*.json」里，手机 / 电脑共用，只保留最新一份。启动、登录、扫描、切回 App、每 2 分钟以及修改后 0.7 秒会自动同步；自动没有生效时可点「立即同步」。")
+            }
+        }
+    }
+
+    private var onlineCard: some View {
+        SettingsSection(title: "在线音乐源", icon: "globe") {
+            toggleRow("在线搜索与试听（LX 用户源）",
+                      hint: "使用你自己配置的 LX Music 自定义音源脚本（.js）：聚合支持 search 的已启用源搜索、试听时按搜索源优先 + 配置顺序回退取链。默认不内置任何源。",
+                      isOn: Binding(get: { model.onlineSources.enabled },
+                                    set: { model.setOnlineSearchEnabled($0); Haptic.tap() }))
+            Divider().overlay(C.hairline)
+            settingsNavRow(icon: "slider.horizontal.3",
+                           title: "管理在线音乐源（添加 / 编辑 / 测试）",
+                           detail: model.onlineEnabledSummary) {
+                model.onlineSheet = .sources
+            }
+            Divider().overlay(C.hairline)
+            settingsNavRow(icon: "magnifyingglass",
+                           title: "在线搜索与试听（LX）",
+                           detail: "聚合 LX 搜索源 · 试听优先搜索源再回退取链 · 不写云盘库 / 本地音乐 / 最近播放") {
+                model.onlineSheet = .search
+            }
+            if model.settings.showHints {
+                hintText("iOS 本轮支持 LX 源搜索 / 试听（不写云盘队列、不写曲库 / 本地音乐 / 最近播放）；上传云盘目前仅 PC / Android 提供。17 个可用 LX 仅一次性导入为你的用户配置（online-sources.json，可删改启停）；不是内置默认源。")
             }
         }
     }

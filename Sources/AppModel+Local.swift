@@ -18,8 +18,9 @@ extension AppModel {
     }
 
     /// 已下载到本机 或 本机导入 —— 歌词 / 偏移走设备级歌词层（不跟账号走）。
+    /// 在线试听（LX）歌曲也走设备层：只写设备歌词 / 设备偏移，不进账号同步 / 云盘库存。
     func isDeviceOwnedSong(_ song: Song) -> Bool {
-        isDownloaded(song) || localMusicFiles[song.id] != nil
+        isDownloaded(song) || localMusicFiles[song.id] != nil || isOnlineSong(song)
     }
 
     var localMediaCount: Int { doneDownloadCount + localSongs.count }

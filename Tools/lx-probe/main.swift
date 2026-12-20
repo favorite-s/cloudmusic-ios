@@ -101,8 +101,8 @@ func runProbe() async {
     print("REPORT written: \(outPath)")
 }
 
-Task {
+Task.detached {
     await runProbe()
     exit(0)
 }
-RunLoop.main.run()
+dispatchMain()

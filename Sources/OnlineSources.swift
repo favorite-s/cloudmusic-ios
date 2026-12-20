@@ -75,6 +75,12 @@ struct OnlineSearchOutcome {
     var errors: [String]
 }
 
+enum OnlineSheet: String, Identifiable, Equatable {
+    case search
+    case sources
+    var id: String { rawValue }
+}
+
 // MARK: - Store (user config + one-time user import)
 
 enum OnlineSourcesStore {
