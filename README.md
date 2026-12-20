@@ -35,6 +35,26 @@
 - **诊断日志**：`diag.log` 2MB + 2MB 滚动；设置里导出到「文件」App → 云盘音乐 → 云盘音乐日志，可分享；不含 Cookie、密码、完整直链。
 - **图标**：与手机 / 电脑版统一的新图标（深色底 + 蓝色唱片 + 白色音符），全屏 1024 图标，无透明角。
 
+## 界面预览
+
+截图来自 iOS 模拟器（`-uiDemo` 演示数据：封面为生成的抽象图，歌词为演示占位歌词，不代表真实曲库内容）。完整 19 张见 [`docs/screenshots/`](docs/screenshots/)。
+
+| 主界面（深色） | 正在播放（封面页） |
+|---|---|
+| ![主界面](docs/screenshots/01-main.jpg) | ![正在播放](docs/screenshots/03-player.jpg) |
+| **歌词页（扫光 / 居中）** | **设置** |
+| ![歌词页](docs/screenshots/04-lyrics.jpg) | ![设置](docs/screenshots/05-settings.jpg) |
+| **我喜欢的** | **抽屉导航** |
+| ![我喜欢的](docs/screenshots/02-favorites.jpg) | ![抽屉](docs/screenshots/07-drawer.jpg) |
+| **浅色 · 正在播放** | **打赏作者 · 为爱发电** |
+| ![浅色播放](docs/screenshots/08-light-player.jpg) | ![打赏](docs/screenshots/09-support.jpg) |
+| **已下载** | **已删除 / 可恢复** |
+| ![已下载](docs/screenshots/10-downloaded.jpg) | ![已删除](docs/screenshots/11-deleted.jpg) |
+| **搜索** | **欢迎 / 登录** |
+| ![搜索](docs/screenshots/12-search.jpg) | ![欢迎](docs/screenshots/00-welcome.jpg) |
+
+更多：`00-welcome`、`06-settings-light`、`13-login`、`14-settings-library`、`15-settings-cache`、`16-settings-sync`、`17-settings-diagnostics`、`18-settings-about`。
+
 ## 环境与安装
 
 - 系统：**iOS 16.0 或以上**，仅 iPhone 竖屏。

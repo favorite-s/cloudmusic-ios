@@ -139,6 +139,7 @@ struct WelcomeView: View {
 final class LoginWebController: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let webView: WKWebView
     @Published var isLoading = true
+    @Published var isZoomed = false
     var onPageFinished: ((URL) -> Void)?
 
     override init() {
@@ -207,9 +208,43 @@ final class LoginWebController: NSObject, ObservableObject, WKNavigationDelegate
 
     /// 仅用于模拟器截图排错：看登录 iframe 适配脚本有没有生效。
     func debugState() async -> String? {
-        let js = "(function(){var fs=[];var all=document.querySelectorAll('iframe');for(var i=0;i<all.length;i++){var f=all[i];fs.push((f.id||'-')+'|'+String(f.getAttribute('src')||f.src||'').slice(0,70));}return JSON.stringify({p:location.pathname,fix:window.__cmLoginFix||0,backdrop:!!document.getElementById('dsh-login-backdrop'),frames:fs});})()"
+        let js = "(function(){var fs=[];var all=document.querySelectorAll('iframe');for(var i=0;i<all.length;i++){var f=all[i];fs.push((f.id||'-')+'|'+String(f.getAttribute('src')||f.src||'').slice(0,64));}return JSON.stringify({p:location.pathname,zoom:window.__cmLoginZoom||0,fix:window.__cmLoginFix||0,frames:fs,iw:window.innerWidth,ih:window.innerHeight});})()"
         if let res = try? await webView.evaluateJavaScript(js) { return res as? String }
         return nil
+    }
+
+    // MARK: - Native zoom onto the login iframe (robust against page redesign)
+
+    private static let findLoginFrameJS = "(function(){var f=document.getElementById('udb_login');if(!f){var all=document.querySelectorAll('iframe');for(var i=0;i<all.length;i++){var s=all[i].getAttribute('src')||all[i].src||'';if(s.indexOf('open.e.189.cn')>=0||s.indexOf('login')>=0||s.indexOf('oauth')>=0){f=all[i];break;}}}return f?'ok':'none';})()"
+
+    private static let scrollLoginFrameJS = "(function(){var f=document.getElementById('udb_login');if(!f){var all=document.querySelectorAll('iframe');for(var i=0;i<all.length;i++){var s=all[i].getAttribute('src')||all[i].src||'';if(s.indexOf('open.e.189.cn')>=0||s.indexOf('login')>=0||s.indexOf('oauth')>=0){f=all[i];break;}}}if(f){f.scrollIntoView({block:'center',inline:'center'});window.__cmLoginZoom=1;}return !!f;})()"
+
+    /// 把登录 iframe 放大到几乎满屏：页面自身是 1200px 桌面布局，直接改 DOM 容易和站点样式打架；
+    /// 用 WKWebView.pageZoom + scrollIntoView 更稳，且登录 iframe 内部仍是 400px 布局。
+    @MainActor
+    func focusLoginArea() async {
+        guard let res = try? await webView.evaluateJavaScript(Self.findLoginFrameJS) as? String else { return }
+        guard res == "ok" else { return }
+        webView.pageZoom = 2.25
+        isZoomed = true
+        try? await Task.sleep(nanoseconds: 260_000_000)
+        _ = try? await webView.evaluateJavaScript(Self.scrollLoginFrameJS)
+    }
+
+    @MainActor
+    func resetZoom() {
+        webView.pageZoom = 1.0
+        isZoomed = false
+        _ = webView.evaluateJavaScript("(function(){window.__cmLoginZoom=0;window.scrollTo(0,0);})()")
+    }
+
+    @MainActor
+    func toggleZoom() async {
+        if isZoomed {
+            resetZoom()
+        } else {
+            await focusLoginArea()
+        }
     }
 }
 
@@ -237,7 +272,7 @@ struct LoginView: View {
                         Image(systemName: "lock.shield")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(C.accent)
-                        Text("使用天翼云盘账号登录；成功后会自动进入曲库。滑块验证请按住拖动。")
+                        Text("使用天翼云盘账号登录；成功后自动进入曲库。登录框会自动放大，右下角可切换；滑块验证请按住拖动。")
                             .font(.system(size: 12))
                             .foregroundStyle(Color.black.opacity(0.62))
                         Spacer(minLength: 0)
@@ -294,6 +329,36 @@ struct LoginView: View {
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .padding(.top, 80)
                 }
+
+                // 桌面登录页很大：默认自动把登录框放大到几乎满屏，也可随时适应屏幕 / 再放大。
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Button {
+                            Haptic.tap()
+                            Task { @MainActor in await controller.toggleZoom() }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: controller.isZoomed ? "minus.magnifyingglass" : "plus.magnifyingglass")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                Text(controller.isZoomed ? "适应屏幕" : "放大登录框")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            .foregroundStyle(Color(hex: 0x0A66D6))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(.thinMaterial, in: Capsule(style: .continuous))
+                            .overlay(Capsule(style: .continuous).stroke(Color.black.opacity(0.08), lineWidth: 0.7))
+                            .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+                        }
+                        .buttonStyle(PressScaleStyle(scale: 0.95))
+                    }
+                    .padding(.trailing, 12)
+                    .padding(.bottom, 14)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .allowsHitTesting(!isSubmitting)
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -324,16 +389,33 @@ struct LoginView: View {
                 handlePageFinished(url)
             }
         }
+        .task {
+            // 登录 iframe 里的成功可能不会触发父页面跳转：轮询 Cookie + 登录表单是否消失。
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 1_800_000_000) } catch { break }
+                guard model.isShowingLogin, !isSubmitting, !isAutoChecking else { continue }
+                guard await SessionStore.shared.webHasLoginCookie() else { continue }
+                let formVisible = await controller.loginFormVisible()
+                guard !formVisible else { continue }
+                await attemptLogin(silent: true)
+            }
+        }
     }
 
     private func handlePageFinished(_ url: URL) {
         guard let host = url.host, host.contains("cloud.189.cn") else { return }
         guard !url.absoluteString.contains("open.e.189.cn") else { return }
+        DiagLog.log("login", "page finished host=\(host) path=\(url.path)")
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            if let s = await controller.debugState() {
-                debugInfo = s
-                DiagLog.log("login", "page=\(host)\(url.path) state=\(s.prefix(300))")
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            guard model.isShowingLogin, !isSubmitting else { return }
+            let formVisible = await controller.loginFormVisible()
+            if formVisible, !controller.isZoomed {
+                await controller.focusLoginArea()
+            }
+            if DemoSupport.isDemo {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if let s = await controller.debugState() { debugInfo = s }
             }
         }
         guard !isSubmitting, !isAutoChecking else { return }
@@ -369,9 +451,9 @@ enum LoginFixJS {
 (function () {
   window.__cmLoginFix = 1;
   var host = location.hostname;
-  if (host === 'cloud.189.cn') {
-    fixCloudPage();
-  } else if (host === 'open.e.189.cn') {
+  // 父页面（cloud.189.cn）不再重排 DOM：原生 WKWebView 放大 + scrollIntoView 登录框更稳。
+  // iframe 内（open.e.189.cn）仍保留滑块 touch → mouse 桥接。
+  if (host === 'open.e.189.cn') {
     fixOpenLoginFrame();
   }
 
