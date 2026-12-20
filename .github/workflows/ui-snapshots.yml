@@ -76,6 +76,46 @@ jobs:
           shot 16-settings-sync -uiDemo -uiScreen settings -uiSettingsAnchor sync
           shot 17-settings-diagnostics -uiDemo -uiScreen settings -uiSettingsAnchor diagnostics
           shot 18-settings-about -uiDemo -uiScreen settings -uiSettingsAnchor about
+          shot 19-scanning -uiDemo -uiScreen scanning
+          shot 20-settings-debug -uiDemo -uiScreen settings -uiSettingsAnchor debug -uiDebugServer
+
+          # 在线调试验证：App 还停在 20-settings-debug，从 runner 通过 127.0.0.1:8899 访问 App 内 HTTP 服务。
+          echo "--- online debug HTTP smoke test ---"
+          mkdir -p screenshots/debug
+          READY=0
+          for i in $(seq 1 10); do
+            if curl -fsS --max-time 2 http://127.0.0.1:8899/status -o screenshots/debug/status.json; then READY=1; break; fi
+            sleep 1
+          done
+          if [ "$READY" -ne 1 ]; then echo "DEBUG_SERVER_NOT_REACHABLE"; exit 1; fi
+          curl -fsS --max-time 8 'http://127.0.0.1:8899/songs?scope=all&limit=3' -o screenshots/debug/songs.json
+          curl -fsS --max-time 8 'http://127.0.0.1:8899/logs?tail=12' -o screenshots/debug/logs.txt
+          curl -fsS --max-time 8 http://127.0.0.1:8899/screenshot.png -o screenshots/debug/remote-screenshot.png
+          curl -fsS --max-time 8 -X POST 'http://127.0.0.1:8899/action/play?id=demo-01' -o screenshots/debug/action-play.json
+          sleep 2
+          curl -fsS --max-time 8 http://127.0.0.1:8899/status -o screenshots/debug/status-after-play.json
+          curl -fsS --max-time 8 http://127.0.0.1:8899/screenshot.png -o screenshots/debug/remote-screenshot-after-play.png
+          python3 - <<'PY'
+          import json, pathlib
+          base = pathlib.Path('screenshots/debug')
+          st = json.loads((base / 'status.json').read_text())
+          songs = json.loads((base / 'songs.json').read_text())
+          play = json.loads((base / 'action-play.json').read_text())
+          st2 = json.loads((base / 'status-after-play.json').read_text())
+          print('status:', st['app'], st['version'], 'build', st['build'], 'auth=', st['auth']['state'],
+                'songs=', st['library']['songs'], 'scan=', st['scan']['found'], 'debug=', st['debugServer'])
+          print('songs:', songs['count'], '/', songs['total'], [s['id'] for s in songs['songs']])
+          print('play action:', play)
+          print('after play:', st2['playback']['current'], 'isPlaying=', st2['playback']['isPlaying'])
+          png = (base / 'remote-screenshot.png').read_bytes()
+          print('remote screenshot bytes:', len(png), 'png=', png[:1] == bytes([137]) and png[1:4] == b'PNG')
+          assert st['app'] == '云盘音乐' and st['version'] == '2.0.1' and st['debugServer']['isRunning']
+          assert songs['count'] > 0 and songs['songs'][0]['id'] == 'demo-01'
+          assert play.get('ok') is True and st2['playback']['current'] is not None
+          assert (base / 'remote-screenshot.png').stat().st_size > 10000
+          print('DEBUG_SMOKE_OK')
+          PY
+
           # 登录页联网加载，给它更长的等待时间（仅验证排版与登录框适配）。
           xcrun simctl terminate "$SIM_UDID" "$APP" 2>/dev/null || true
           sleep 1

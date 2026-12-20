@@ -1,8 +1,10 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.colorScheme) private var scheme
+    @ObservedObject private var debugServer = DebugServer.shared
     @State private var showCacheLimitSheet = false
     @State private var pendingAction: SettingsAction?
 
@@ -19,6 +21,7 @@ struct SettingsView: View {
                         cacheCard.id("cache")
                         syncCard.id("sync")
                         diagnosticsCard.id("diagnostics")
+                        debugCard.id("debug")
                         aboutCard.id("about")
                         Text("云盘音乐 · iOS \(AppModel.appVersion) (\(AppModel.appBuild))\n天翼云盘私人音乐库 · 自签版")
                             .font(.system(size: 11, weight: .medium, design: .rounded))
@@ -34,6 +37,7 @@ struct SettingsView: View {
                 }
                 .onAppear {
                     model.refreshCacheStats()
+                    debugServer.refreshAddress()
                     if let anchor = DemoSupport.settingsAnchor {
                         Task { @MainActor in
                             try? await Task.sleep(nanoseconds: 350_000_000)
@@ -374,6 +378,77 @@ struct SettingsView: View {
             cacheActionRow("清空诊断日志", icon: "trash") { pendingAction = .clearLogs }
             if model.settings.showHints {
                 hintText("导出到「文件」App → 我的 iPhone → 云盘音乐 → 云盘音乐日志；日志会附上版本、账号标识（脱敏）与关键事件，不包含 Cookie、密码或完整文件地址。")
+            }
+        }
+    }
+
+    private var debugCard: some View {
+        SettingsSection(title: "在线调试", icon: "wifi") {
+            toggleRow("局域网在线调试（HTTP :8899）",
+                      hint: "开启后，同一 Wi-Fi 下的电脑可用浏览器 / curl 读取状态、扫描进度、实时曲库、日志并截图；也能远程触发扫描、同步与播放。仅局域网可访问，关闭即停止。",
+                      isOn: Binding(get: { model.settings.debugServerEnabled },
+                                    set: { model.settings.debugServerEnabled = $0; Haptic.tap() }))
+            if model.settings.debugServerEnabled {
+                Divider().overlay(C.hairline)
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(debugServer.isRunning ? C.ok : (debugServer.isStarting ? C.amber : C.danger))
+                        .frame(width: 7, height: 7)
+                    Text(debugServer.isRunning ? "运行中" : (debugServer.isStarting ? "启动中…" : "未启动"))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(C.text)
+                    Text("端口 8899")
+                        .font(.system(size: 11.5, design: .rounded))
+                        .foregroundStyle(C.dim)
+                    Spacer(minLength: 0)
+                    Button("刷新地址") {
+                        Haptic.tap()
+                        debugServer.refreshAddress()
+                    }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(C.accent)
+                    .buttonStyle(.plain)
+                }
+                if debugServer.isRunning {
+                    if debugServer.currentAddress.isEmpty {
+                        Text("未连接 Wi-Fi：请让手机和电脑连同一个 Wi-Fi。")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(C.amber)
+                    } else {
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(debugServer.currentAddress)
+                                .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(C.accent)
+                                .textSelection(.enabled)
+                            Button {
+                                Haptic.tap()
+                                UIPasteboard.general.string = debugServer.currentAddress
+                                model.showToast("已复制调试地址")
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "doc.on.doc")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                    Text("复制地址")
+                                        .font(.system(size: 12, weight: .semibold))
+                                }
+                                .foregroundStyle(C.accent)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(C.accentSoft, in: Capsule(style: .continuous))
+                            }
+                            .buttonStyle(PressScaleStyle(scale: 0.95))
+                        }
+                    }
+                    hintText("常用：/ 帮助 · /status 总状态 · /songs 实时曲库 · /logs 日志 · /screenshot.png 屏幕截图。\nPOST 动作：/action/scan、/action/sync、/action/play?id=…、/action/pause|resume|toggle|next|prev、/action/seek?seconds=30。")
+                } else if !debugServer.lastError.isEmpty {
+                    Text(debugServer.lastError)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(C.amber)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if model.settings.showHints {
+                    hintText("首次开启会弹出「本地网络」权限，请点允许（未弹窗可到 系统设置 → 隐私与安全性 → 本地网络 打开）。需要手机和电脑在同一个 Wi-Fi；不暴露 Cookie 值、密码或完整下载地址；不需要调试时建议关闭。")
+                }
             }
         }
     }

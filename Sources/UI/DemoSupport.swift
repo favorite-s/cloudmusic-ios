@@ -119,6 +119,11 @@ extension AppModel {
         } else {
             settings.theme = .dark
         }
+        // 默认演示不启动在线调试服务（截图时不弹本地网络权限）；加 -uiDebugServer 才启动并做 HTTP 烟测。
+        let startDebugServer = ProcessInfo.processInfo.arguments.contains("-uiDebugServer")
+        if settings.debugServerEnabled != startDebugServer {
+            settings.debugServerEnabled = startDebugServer
+        }
 
         authState = .loggedIn
         accountKey = "demoAccount"
@@ -193,6 +198,16 @@ extension AppModel {
         case "favorites":
             libraryTab = .favorites
             rebuildDisplay()
+        case "scanning":
+            // 模拟「边扫边出」：当前只扫到 9 首，其余还在扫描队列中。
+            songs = Array(DemoSupport.songs.prefix(9))
+            isScanning = true
+            scanFailed = false
+            scanFolders = 37
+            scanPages = 5
+            scanFound = songs.count
+            scanMessage = "正在扫描… 已发现 \(songs.count) 首"
+            rebuildDisplay()
         case "recent":
             page = .recent
             rebuildDisplay()
@@ -247,6 +262,10 @@ extension AppModel {
             isLyricsPage = false
         default:
             break
+        }
+
+        if ProcessInfo.processInfo.arguments.contains("-uiDebugServer") {
+            DebugServer.shared.start()
         }
     }
 

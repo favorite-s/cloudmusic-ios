@@ -12,6 +12,10 @@ extension AppModel {
     }
 
     func onAppBecameActive() {
+        if !DemoSupport.isDemo, settings.debugServerEnabled,
+           !DebugServer.shared.isRunning, !DebugServer.shared.isStarting {
+            DebugServer.shared.start()
+        }
         if isDemo { refreshCacheStats(); return }
         guard authState == .loggedIn else { return }
         refreshCacheStats()

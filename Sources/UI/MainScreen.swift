@@ -384,22 +384,23 @@ struct LibraryPage: View {
         } else {
             switch model.page {
             case .library:
-                if model.libraryTab == .local {
-                    if model.isScanning {
-                        VStack(spacing: 14) {
-                            ProgressView().tint(C.accent)
-                            Text("正在扫描云盘…")
-                                .font(.system(size: 16, weight: .semibold)).foregroundStyle(C.text)
-                            Text("已发现 \(model.scanFound) 首 · \(model.scanFolders) 个文件夹")
-                                .font(.system(size: 12.5)).foregroundStyle(C.sub)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 70)
-                    } else {
-                        EmptyStateView(icon: "icloud.and.arrow.down", title: "曲库是空的",
-                                       message: "点右上角「扫描」，读取天翼云盘根目录里的音乐文件（mp3 / flac / m4a 等）。",
-                                       actionTitle: "开始扫描", action: { Task { await model.scan() } })
+                if model.isScanning {
+                    // 边扫边出：即使还没有发现任何一首歌，也显示扫描进度；一旦有结果就会直接出现在列表里。
+                    VStack(spacing: 14) {
+                        ProgressView().tint(C.accent)
+                        Text("正在扫描云盘…")
+                            .font(.system(size: 16, weight: .semibold)).foregroundStyle(C.text)
+                        Text("已发现 \(model.scanFound) 首 · \(model.scanFolders) 个文件夹")
+                            .font(.system(size: 12.5)).foregroundStyle(C.sub)
+                        Text("发现的歌曲会实时出现在列表里")
+                            .font(.system(size: 11.5)).foregroundStyle(C.dim)
                     }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 70)
+                } else if model.libraryTab == .local {
+                    EmptyStateView(icon: "icloud.and.arrow.down", title: "曲库是空的",
+                                   message: "点右上角「扫描」，读取天翼云盘根目录里的音乐文件（mp3 / flac / m4a 等）。",
+                                   actionTitle: "开始扫描", action: { Task { await model.scan() } })
                 } else {
                     EmptyStateView(icon: "heart", title: "还没有收藏的歌曲",
                                    message: "在歌曲列表里点小心心即可收藏；收藏会跟随天翼云盘账号自动同步到手机和电脑。")

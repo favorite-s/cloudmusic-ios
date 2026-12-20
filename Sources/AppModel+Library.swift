@@ -27,9 +27,13 @@ extension AppModel {
         scanMessage = "正在读取云盘目录…"
         scanGeneration &+= 1
         let gen = scanGeneration
+        // 边扫边出：先清空列表，每读完一个文件夹就刷新；失败时恢复这一份旧曲库。
+        scanBackupSongs = songs
+        songs = []
+        rebuildDisplay()
 
         let started = Date()
-        DiagLog.log("scan", "start account=\(accountKey.prefix(8))…")
+        DiagLog.log("scan", "start account=\(accountKey.prefix(8))… songsBefore=\(scanBackupSongs?.count ?? 0)")
 
         var found: [String: Song] = [:]
         var foundOrder: [String] = []
@@ -71,26 +75,29 @@ extension AppModel {
                     hadError = true
                     if errorText.isEmpty { errorText = err }
                     if result.sessionExpired { sessionExpired = true }
-                    continue
-                }
-                for folder in result.folders {
-                    if queued.insert(folder.id).inserted { queue.append(folder.id) }
-                }
-                for file in result.files {
-                    guard AudioSupport.isSupported(file.name) else { continue }
-                    guard file.size >= minSize && file.size <= maxSize else { continue }
-                    if found[file.id] == nil {
-                        found[file.id] = Song(id: file.id, name: file.name, size: file.size)
-                        foundOrder.append(file.id)
+                } else {
+                    for folder in result.folders {
+                        if queued.insert(folder.id).inserted { queue.append(folder.id) }
+                    }
+                    for file in result.files {
+                        guard AudioSupport.isSupported(file.name) else { continue }
+                        guard file.size >= minSize && file.size <= maxSize else { continue }
+                        if found[file.id] == nil {
+                            found[file.id] = Song(id: file.id, name: file.name, size: file.size)
+                            foundOrder.append(file.id)
+                        }
                     }
                 }
+                scanFolders = folders
+                scanPages = pages
+                scanFound = found.count
+                scanMessage = "正在扫描… 已发现 \(found.count) 首"
+                // 边扫边出：实时把已发现的歌放进当前列表，不必等整次扫描结束。
+                songs = foundOrder.compactMap { found[$0] }
+                rebuildDisplay()
             }
-            scanFolders = folders
-            scanPages = pages
-            scanFound = found.count
-            scanMessage = "正在扫描… 已发现 \(found.count) 首"
             if settings.verboseLog {
-                DiagLog.log("scan", "batch folders=\(folders) pages=\(pages) found=\(found.count) queue=\(queue.count)")
+                DiagLog.log("scan", "batch folders=\(folders) pages=\(pages) found=\(found.count) queue=\(queue.count) hadError=\(hadError)")
             }
             if hadError { break }
         }
@@ -98,20 +105,26 @@ extension AppModel {
         guard gen == scanGeneration else { return }
 
         if hadError {
+            // 扫描失败：把“边扫边出”期间替换掉的列表恢复成旧曲库，且不落盘。
+            songs = scanBackupSongs ?? []
+            scanBackupSongs = nil
+            rebuildDisplay()
             isScanning = false
             scanFailed = true
-            scanMessage = "扫描未完整（\(errorText)），曲库未改动，可再扫描一次"
-            DiagLog.log("scan", "incomplete: \(errorText) found=\(found.count) pages=\(pages)")
+            scanFound = songs.count
+            scanMessage = "扫描未完整（\(errorText)），已恢复原曲库，可再扫描一次"
+            DiagLog.log("scan", "incomplete: \(errorText) found=\(found.count) pages=\(pages) restored=\(songs.count)")
             if sessionExpired {
                 handleSessionExpired()
             } else {
-                showToast("扫描未完整：\(errorText)。旧曲库已保留", isError: true)
+                showToast("扫描未完整：\(errorText)。原曲库已保留", isError: true)
             }
             return
         }
 
         let ordered = foundOrder.compactMap { found[$0] }
         songs = ordered
+        scanBackupSongs = nil
         scanFound = ordered.count
         isScanning = false
         scanFailed = false

@@ -266,6 +266,8 @@ struct AppSettings: Codable, Equatable {
     var lyricColorIndex: Int = 0
     var diagEnabled: Bool = true
     var verboseLog: Bool = false
+    /// 局域网在线调试 HTTP 服务（默认开启，可在 设置 → 在线调试 关闭）。
+    var debugServerEnabled: Bool = true
 
     init() {}
 
@@ -282,6 +284,7 @@ struct AppSettings: Codable, Equatable {
         lyricColorIndex = (try? c.decode(Int.self, forKey: .lyricColorIndex)) ?? 0
         diagEnabled = (try? c.decode(Bool.self, forKey: .diagEnabled)) ?? true
         verboseLog = (try? c.decode(Bool.self, forKey: .verboseLog)) ?? false
+        debugServerEnabled = (try? c.decode(Bool.self, forKey: .debugServerEnabled)) ?? true
         if cacheLimitMB < 10 || cacheLimitMB > 4096 { cacheLimitMB = 150 }
         if sortMode < 0 || sortMode > 3 { sortMode = 0 }
     }

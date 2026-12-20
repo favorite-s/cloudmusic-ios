@@ -32,8 +32,8 @@ struct ExportedFile: Identifiable {
 final class AppModel: ObservableObject {
     static let shared = AppModel()
 
-    static let appVersion = "2.0.0"
-    static let appBuild = "20"
+    static let appVersion = "2.0.1"
+    static let appBuild = "21"
 
     // MARK: Auth
     @Published var authState: AuthState = .checking
@@ -120,6 +120,8 @@ final class AppModel: ObservableObject {
     var toastTask: Task<Void, Never>?
     var scanTask: Task<Void, Never>?
     var scanGeneration = 0
+    /// 边扫边出期间用于失败恢复的旧曲库快照。
+    var scanBackupSongs: [Song]?
     var syncDebounceTask: Task<Void, Never>?
     var syncRetryTask: Task<Void, Never>?
     var periodicSyncTask: Task<Void, Never>?
@@ -209,6 +211,8 @@ final class AppModel: ObservableObject {
         }
         setupSystemObservers()
         startPeriodicSyncTimer()
+        // 在线调试服务：默认开启；登录态失效时也能用（方便排查登录）。
+        syncDebugServer()
 
         if SessionStore.shared.cookies.isEmpty {
             authState = .loggedOut
@@ -314,6 +318,8 @@ final class AppModel: ObservableObject {
 
     func logout() {
         DiagLog.log("auth", "logout")
+        scanGeneration &+= 1
+        scanBackupSongs = nil
         syncGeneration += 1
         syncDebounceTask?.cancel()
         syncRetryTask?.cancel()
@@ -360,6 +366,19 @@ final class AppModel: ObservableObject {
     func handleSessionExpired() {
         guard authState == .loggedIn || authState == .checking else { return }
         DiagLog.log("auth", "session expired")
+        // 扫描中途登录态失效：中止本次扫描并恢复旧曲库，避免半截列表留在内存里。
+        if isScanning || scanBackupSongs != nil {
+            scanGeneration &+= 1
+            if let backup = scanBackupSongs {
+                songs = backup
+                rebuildDisplay()
+            }
+            scanBackupSongs = nil
+            isScanning = false
+            scanFailed = true
+            scanFound = songs.count
+            scanMessage = "登录状态已失效，已恢复原曲库；重新登录后可再扫描"
+        }
         syncGeneration += 1
         syncDebounceTask?.cancel()
         syncRetryTask?.cancel()
@@ -388,6 +407,18 @@ final class AppModel: ObservableObject {
         if old.cacheLimitMB != settings.cacheLimitMB {
             trimAudioCache()
             refreshCacheStats()
+        }
+        if old.debugServerEnabled != settings.debugServerEnabled {
+            syncDebugServer()
+        }
+    }
+
+    /// 按设置启停局域网在线调试 HTTP 服务（端口 8899）。
+    func syncDebugServer() {
+        if settings.debugServerEnabled {
+            DebugServer.shared.start()
+        } else {
+            DebugServer.shared.stop()
         }
     }
 
