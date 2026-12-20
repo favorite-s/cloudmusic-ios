@@ -54,6 +54,8 @@
 | ![已下载](docs/screenshots/10-downloaded.jpg) | ![已删除](docs/screenshots/11-deleted.jpg) |
 | **搜索** | **欢迎 / 登录** |
 | ![搜索](docs/screenshots/12-search.jpg) | ![欢迎](docs/screenshots/00-welcome.jpg) |
+| **2.0.1 新增 · 扫描边扫边出** | **2.0.1 新增 · 在线调试** |
+| ![扫描中](docs/screenshots/19-scanning.jpg) | ![在线调试](docs/screenshots/20-settings-debug.jpg) |
 
 更多：`00-welcome`、`06-settings-light`、`13-login`、`14-settings-library`、`15-settings-cache`、`16-settings-sync`、`17-settings-diagnostics`、`18-settings-about`、`19-scanning`（扫描边扫边出）、`20-settings-debug`（在线调试）。
 

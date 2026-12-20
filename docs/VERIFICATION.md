@@ -1,49 +1,34 @@
-# 验证记录 · 云盘音乐 iOS 2.0.0
+# 验证记录 · 云盘音乐 iOS 2.0.1
 
 - 日期：2026-12-20（Asia/Shanghai）
-- 仓库：https://github.com/favorite-s/cloudmusic-ios （`main` 分支，public）
-- 代码提交：`46e20943c459462288a67a6953d075b9a19828ec`（`main`；最终构建/截图即此提交，之后的文档与截图提交不改代码）
-- 目标：iPhone / iOS 16.0+，版本 **2.0.0 (20)**，Bundle ID `com.yunpanyinyue.cloudmusic`
+- 仓库：https://github.com/favorite-s/cloudmusic-ios （`main`，public；tag `v2.0.1`）
+- 代码提交：`833a987497a4378e0ca6fd51276441e3adc3ba71`（之后的文档 / 截图提交不改代码）
+- 目标：iPhone / iOS 16.0+，版本 **2.0.1 (21)**，Bundle ID `com.yunpanyinyue.cloudmusic`
+- 上一版 2.0.0 的验证记录见 git tag `v2.0.0`（commit `ae0e9a3`）。
 
-> 结论先说：**云构建、31 项逻辑/加密单测、19 张模拟器界面截图全部通过**；未签名 IPA 已产出并校验结构。
-> **没有**在真实 iPhone 上签名安装，也没有用真实天翼云盘账号跑「登录 → 扫描 → 播放 → 上传云同步 → 手动下载」全链路 —— 这几步需要你的证书与同一 IP 下的网页登录会话，见第 4 节手动验收清单。
+> 结论：**云构建成功、31 项单测通过、21 张模拟器截图成功、在线调试 HTTP 接口在 CI 内从 runner 真实访问成功**（`/status`、`/songs`、`/logs`、`/screenshot.png`、`POST /action/play`）。
+> **未**在真实 iPhone 上安装 / 用真实天翼云盘账号确认 2.0.1 的「真实扫描边扫边出」与「真机局域网在线调试」（含本地网络权限弹窗）——需要你装上新 IPA 后确认，见第 5 节。
 
 ## 1. 云构建（GitHub Actions）
 
-- Workflow：`.github/workflows/build.yml`（push `main` 自动触发）
-- 运行：**#50574897789** — https://github.com/favorite-s/cloudmusic-ios/actions/runs/50574897789
-- 结果：**success**（2026-12-20 11:20 UTC 左右完成）
-- 环境：GitHub 托管 `macos-15` runner，Xcode 16.4，iPhoneOS 18.5 SDK，Swift 5 模式，Release `-sdk iphoneos`（arm64）
-- 构建命令：
-
-  ```bash
-  xcodegen generate
-  xcodebuild -project CloudMusic.xcodeproj -scheme CloudMusic -configuration Release \
-    -sdk iphoneos -derivedDataPath build \
-    CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
-  xcodebuild test -project CloudMusic.xcodeproj -scheme LogicTests \
-    -destination 'platform=macOS' -derivedDataPath build-tests \
-    CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
-  ```
-
-- 产物（Artifact `CloudMusic-unsigned-ipa`，ID `17345126459`）：
-  - `CloudMusic-2.0.0-unsigned.ipa`：**1,924,086 字节**
-  - SHA-256：`a7291667eab99839121e88c3bd0053e339cc413733b4a517d7b3a6f4eedb7870`
-  - 原始 artifact zip：`CloudMusic-2.0.0-ipa.zip`，1,913,925 字节，SHA-256 `ad518a551aeff0aedb100e03f2e478e47dfedea0937ddedf9cb836ddd0211635`
-- IPA 结构校验（本地 Python zipfile + plistlib）：
-  - `Payload/CloudMusic.app/`：`CloudMusic`（可执行文件 4,995,416 字节）、`Info.plist`、`Assets.car`、`AppIcon60x60@2x.png`、`PkgInfo`
-  - `CFBundleIdentifier = com.yunpanyinyue.cloudmusic`
-  - `CFBundleShortVersionString = 2.0.0`，`CFBundleVersion = 20`
-  - `MinimumOSVersion = 16.0`，`UIBackgroundModes = [audio]`
-  - `UIFileSharingEnabled = true`，`LSSupportsOpeningDocumentsInPlace = true`
-  - `NSAppTransportSecurity`: `NSAllowsArbitraryLoads = true`、`NSAllowsArbitraryLoadsInWebContent = true`
-  - 显示名 `云盘音乐`（Info.plist 实际字符串 `\u4e91\u76d8\u97f3\u4e50`）
-  - **未签名**：zip 中无 `_CodeSignature/`、无 `embedded.mobileprovision`（供你自备证书签名）
-- 编译警告：无 Swift 编译警告（仅 xcodebuild 的 destination / AppIntents 提示）。
+- Workflow：`.github/workflows/build.yml`
+- 运行：**#50577296365** — https://github.com/favorite-s/cloudmusic-ios/actions/runs/50577296365
+- 结果：**success**（2026-12-20 11:44 UTC 左右）
+- 环境：`macos-15` runner，Xcode 16.4，iPhoneOS 18.5 SDK，Release `-sdk iphoneos`（arm64），`CODE_SIGNING_ALLOWED=NO`
+- 产物（Artifact `CloudMusic-unsigned-ipa`，ID `17345199430`）：
+  - `CloudMusic-2.0.1-unsigned.ipa`：**1,987,825 字节**
+  - SHA-256：`9f96b2dd93bcd0b6a50d19fe72f09ac0733cb5646b4c76c90d76f877c6f3d8fb`
+  - 原始 artifact zip：`CloudMusic-2.0.1-ipa.zip`，1,977,836 字节，SHA-256 `c4a30594cfe292510c89a5e35efcd606e9ddc32269e74bf6214d2164142b1122`
+- IPA 结构校验（本地 zipfile + plistlib）：
+  - `CFBundleIdentifier = com.yunpanyinyue.cloudmusic`；`CFBundleShortVersionString = 2.0.1`；`CFBundleVersion = 21`；`MinimumOSVersion = 16.0`
+  - `UIBackgroundModes = [audio]`；`UIFileSharingEnabled = true`
+  - `NSLocalNetworkUsageDescription` 存在；`NSBonjourServices = ['_cloudmusic._tcp']`（在线调试）
+  - **未签名**：无 `_CodeSignature/`、无 `embedded.mobileprovision`
+- 编译：成功（无 Swift 编译错误）；上传 `CloudMusic-build-logs` 成功。
 
 ## 2. 逻辑 / 加密单测（31 / 31 通过）
 
-`LogicTests`（macOS 直接运行，不需模拟器），2026-12-20 11:20 UTC 的 run 日志：
+`LogicTests`（macOS 直接运行，不需模拟器）：
 
 ```
 Executed 31 tests, with 0 failures (0 unexpected)
@@ -52,65 +37,119 @@ Executed 31 tests, with 0 failures (0 unexpected)
 
 | 测试套件 | 数量 | 覆盖 |
 |---|---:|---|
-| `CryptoSupportTests` | 4 | MD5 / HMAC-SHA1 标准向量；AES-128-ECB/PKCS7 与 Node crypto 对照向量；RSA SPKI → PKCS1 公钥解析 + RSA-PKCS1 加密（两次 256B 密文不同）；文件名百分号编码/解码 |
-| `NameLogicTests` | 9 | `[mqms2]`、`(1)` 清理；`歌手 - 歌名` / 倒序序号纠正；版本词 `versionBase`；非音乐过滤；同名合并开/关；体积 <0.5MB 自动合并且收藏优先；4 种排序（默认/歌名/歌手/大小） |
-| `LyricsLogicTests` | 3 | 多时间标签、`[offset:]`、空行、排序；`index(at:)`；扫光进度；可用性判断 |
-| `SyncLogicTests` | 15 | v2 合并：收藏墓碑、重收藏胜出、相同时间删除优先；远端新增不被 dirty 覆盖；仅本地歌词仍上传；无变更不上传；远端较新歌词生效；同时间内容不同本地新；无远端文件上传；legacy 强制上传；删除/恢复/相同时间删除优先；legacy `list` 字段 + 旧 `fileName` 别名；文件名匹配；删除查找 |
+| `CryptoSupportTests` | 4 | MD5 / HMAC-SHA1 向量；AES-128-ECB/PKCS7 与 Node crypto 对照；RSA SPKI→PKCS1 + RSA 加密；百分号编解码 |
+| `NameLogicTests` | 9 | 后缀清理、歌手/歌名拆分、版本词、非音乐、同名合并开关、0.5MB 容差与收藏优先、4 种排序 |
+| `LyricsLogicTests` | 3 | 多时间标签 / offset / 空行 / 排序；当前行索引；扫光进度 |
+| `SyncLogicTests` | 15 | v2 合并：收藏墓碑、重收藏、相同时间删除优先、远端新增、歌词/偏移、无变更不上传、legacy 字段、删除恢复、文件名匹配等 |
 
-> 说明：RSA/AES/HMAC 的向量与 Node 24 crypto 独立生成（`openssl`/`crypto` 对照），AES 用例与本次上传签章所用的同一 `CryptoSupport.aesECBEncrypt`。上传接口的端到端调用需要真实同 IP 登录态，无法在 CI 内跑。
+> 2.0.1 的扫描增量逻辑在 `AppModel`（依赖 UIKit/AVFoundation），不在 macOS 单测 target 里；通过模拟器 UI 走查 + 在线调试接口烟测 + 代码走查验证（见下）。纯逻辑与加密部分 31 项仍全部通过。
 
-## 3. 模拟器 UI 走查（19 张截图）
+## 3. 模拟器 UI 走查 + 在线调试烟测
 
-- Workflow：`.github/workflows/ui-snapshots.yml`（手动 `workflow_dispatch`；只在模拟器里用 `-uiDemo` 注入演示数据，不连云盘、不动真实账号）
-- 运行：**#50574904666** — https://github.com/favorite-s/cloudmusic-ios/actions/runs/50574904666
-- 结果：**success**；设备：iPhone 模拟器（1179×2556）、iOS 18.5 runtime；19 张截图全部采集并上传
-- 截图存放在 `docs/screenshots/`（640px 宽 JPEG；交付文件夹里另附原始 PNG）：
-  `00-welcome`、`01-main`、`02-favorites`、`03-player`、`04-lyrics`、`05-settings`、`06-settings-light`、`07-drawer`、`08-light-player`、`09-support`、`10-downloaded`、`11-deleted`、`12-search`、`13-login`、`14-settings-library`、`15-settings-cache`、`16-settings-sync`、`17-settings-diagnostics`、`18-settings-about`
-- 页面走查覆盖：
-  - 欢迎页 / 登录页（真实 `https://cloud.189.cn/web/login` 加载，登录 iframe 适配与滑块触摸桥） / 主界面深色 / 我喜欢的 / 正在播放封面页 / 歌词页 / 设置（深+浅）/ 抽屉 / 浅色正在播放 / 打赏弹窗 / 已下载 / 已删除 / 搜索 / 设置各分段
-- 说明：`-uiDemo` 的封面是运行时生成的抽象渐变、歌词为“演示占位歌词”（非真实歌词）；演示下载文件为占位文件，仅用于让「已下载」「缓存统计」有内容可看。正常登录使用时这些都不是演示数据。
-- 模拟器走查确认了布局在 iPhone 尺寸下无溢出/遮挡，深色与浅色、长列表、歌词居中、设置滚动锚点、抽屉、弹窗、搜索、空状态与字体层级都正常；期间无崩溃（19 次重启 App 均成功）。
-- 登录页：见下方 3.1 的实测记录（如果脚本适配未生效，会以 `13-login` 截图与 `diag.log` 为准，并在交付前说明）。
+- Workflow：`.github/workflows/ui-snapshots.yml`（`workflow_dispatch`；`-uiDemo` 演示数据，不连云盘）
+- 运行：**#50577420083** — https://github.com/favorite-s/cloudmusic-ios/actions/runs/50577420083
+- 结果：**success**；21 张截图 + 7 个 debug 证据文件全部上传
+- 产物：`CloudMusic-ui-screenshots`（ID `17346451606`，28.9MB）；`CloudMusic-ui-snapshot-logs`（ID `17346870047`）
+- 截图：`docs/screenshots/`（640px JPEG，21 张）；原始 PNG 在交付目录 `screenshots/`。
+  列表：`00-welcome`、`01-main`、`02-favorites`、`03-player`、`04-lyrics`、`05-settings`、`06-settings-light`、`07-drawer`、`08-light-player`、`09-support`、`10-downloaded`、`11-deleted`、`12-search`、`13-login`、`14-settings-library`、`15-settings-cache`、`16-settings-sync`、`17-settings-diagnostics`、`18-settings-about`、**`19-scanning`**、**`20-settings-debug`**。
 
-### 3.1 登录页走查记录
+### 3.1 `19-scanning.png`：扫描边扫边出 UI
 
-- 首次试跑（run #50571893271）：欢迎页正常；登录页加载成功，但旧版 `login_fix.js` 只按 `#udb_login` 找 iframe 且路径判断写死 `/web/login`，实际页面是 `/web/login.html`，导致整页桌面登录页缩得很小。
-- 中途调试（run #50573358544）：确认 `udb_login` iframe 存在（src 为 `cloud.189.cn/api/portal/loginUrl.action?...`）；改 JS 隐藏父页面时 `backdrop` 生效但受站点布局/z-index 影响仍显示桌面页 —— 放弃改 DOM 的思路。
-- **最终方案（run #50574904666，`13-login.png`）**：保留登录页原样（仅在 `open.e.189.cn` iframe 内注入滑块 touch→mouse 桥接），用原生 `WKWebView.pageZoom = 2.0` 放大 + `scrollIntoView({block:'start', inline:'start'})` 对齐到 `udb_login` iframe。截图（`13-login.png`）确认：页面标题栏 / 提示条正常；二维码登录框完整显示（扫码登录、账号登录两个 tab、二维码、“30 天内自动登录”、帮助），不再被横向裁切；右下角有「适应屏幕 / 放大登录框」切换按钮，也支持双指缩放。诊断行（仅 `-uiDemo` 显示）为 `zoom:1, iw:490, frames:["udb_login|..."]`。
-- 登录成功后的真实流程（扫码/短信/滑块 → Cookie → `getUserBriefInfo` → 自动进入曲库 → 扫描 → 同步）需要在真机/可交互环境完成；本机因云盘 Cookie 绑定 IP（`check ip error - curIp=…, cookiesIp=…`）无法复用已有电脑/手机登录态。**滑块触摸桥与真实登录成功后的自动跳转尚未实测。**
-- 自动登录判断设计：WKWebView Cookie 含 `COOKIE_LOGIN_USER` + 登录 iframe 消失（或父页面跳到主页面）→ `getUserBriefInfo` 验证 → 进曲库；另有 1.8 秒轮询兜底，用户也可点右上角「读取登录状态」手动触发。
+- 演示「扫描中」状态：列表已有 9 行歌曲（本地音乐 9 / 我喜欢的 4），右上角按钮显示「扫描中」禁用态；
+- 状态行显示 **「正在扫描… 已发现 9 首 · 37 个文件夹」**；
+- 列表底部不显示“已显示全部”，保留「轻点歌曲播放…」提示；
+- 说明 UI 在 `isScanning=true` 且 `songs` 只有部分结果时能正常显示实时列表；空列表时仍显示「正在扫描云盘… / 已发现 N 首 · M 个文件夹 / 发现的歌曲会实时出现在列表里」占位（我喜欢的空列表也同样显示扫描占位）。
+- 真实扫描时 `scan()` 会在每处理完一个文件夹结果后更新 `songs = 已发现列表; rebuildDisplay()`（见 `Sources/AppModel+Library.swift`），因此会像演示截图一样边扫边出。
 
-## 4. 需要你在真机确认的清单
+### 3.2 `20-settings-debug.png`：在线调试卡片
 
-1. 用你的证书签 `CloudMusic-2.0.0-unsigned.ipa` → 安装 → 打开 → 欢迎页 → 登录天翼云盘（滑块能按住拖动；登录成功自动进曲库并开始扫描）。
-2. 曲库：应能扫出与手机/电脑同一账号相同的曲目（手机版当前约 669 首 / 原始 1131 首，以实际云盘为准）。默认「同名合并」关闭；开/关切换应与手机/电脑规则一致。
-3. 播放：点歌出声、切歌、暂停/继续、暂停时上一首/下一首自动播放、暂停时拖/点进度条自动播放、顺序/随机/单曲循环、后台与锁屏控制、重开 App 恢复断点（不自动播放）。
-4. 歌词：自动匹配、换歌词、编辑歌词、±0.5s 偏移（点中间归零）、6 色色卡、点歌词跳转、切深浅色不重载。
-5. 收藏同步：收藏/取消收藏 0.7s 后看设置 → 云同步状态与最新名单名；电脑/手机应能读到同一份 `云盘音乐收藏名单-*.json`；反向在手机改收藏/歌词/偏移/删除，iOS 切前台或手动同步后应合并生效。
-6. 删除/恢复：从曲库删除 → 已删除 → 恢复；同步到另一台设备。
-7. 下载/缓存：下载可暂停续传；「文件」App → 云盘音乐 → 云盘音乐下载 里能看到文件；已下载可离线播放；自动缓存上限/清理与统计。
-8. 设置里的 5 类清理、缓存上限 10–4096、导出诊断日志、打赏弹窗。
-9. 退出登录 / 重新登录同账号：收藏等从云盘恢复、账号缓存复用；换账号互不可见。
-10. 如异常：设置 → 诊断与日志 → 详细日志 → 复现 → 导出诊断日志。
+- 显示「在线调试」卡片：开关、**运行中**、端口 8899、地址 **`http://192.168.64.14:8899`**（模拟器地址）、「复制地址」、接口提示、本地网络权限说明；
+- 页面版本徽标为 `v2.0.1 (21)`，与关于卡片一致。
 
-## 5. 验证边界（如实说明）
+### 3.3 在线调试 HTTP 端到端烟测（CI runner → App）
 
-- 已实测：Release 云构建、31 项纯逻辑/加密向量单测、iOS 模拟器 19 屏 UI 与登录页加载、IPA 结构/Info.plist/未签名检查、AES/HMAC/MD5/RSA 算法对照向量。
-- 未实测（需要你的签名与账号/真机）：真实登录认证成功、扫码/短信/滑块、云盘列表扫描、取直链、AVPlayer 真机出声与后台/锁屏、实际云端上传/删除名单、下载到「文件」、后台缓存滚动、真实 669 首曲库上的体验与性能。
-- 这些路径按 Android 9.17.0 / PC 1.0.0 的接口与协议移植；`SyncLogic.merge`、上传加密、LRC、命名/合并规则都有单测对照。首次真机若发现问题，导出诊断日志即可定位。
-- 已知限制（未移植）：自动联网纠正歌名/歌手（NameFix/内嵌标签）、桌面歌词/窗口拉伸、自定义下载目录、Cookie 导入入口；详见 README「已知限制」。
+App 启动参数：`-uiDemo -uiScreen settings -uiSettingsAnchor debug -uiDebugServer`；App 内 `NWListener` 监听 8899；runner 直接访问 `127.0.0.1:8899`。
 
-## 6. 复现
+实际输出（run 日志）：
+
+```
+status: 云盘音乐 2.0.1 build 21 auth= loggedIn songs= 20 scan= 20
+        debug= {'address': 'http://192.168.64.14:8899', 'isRunning': True, 'isStarting': False, 'lastError': '', 'port': 8899}
+songs: 3 / 20 ['demo-01', 'demo-02', 'demo-03']
+play action: {'action': 'play', 'artist': '许嵩', 'id': 'demo-01', 'ok': True, 'title': '摄影艺术'}
+after play: {'artist': '许嵩', 'id': 'demo-01', ... 'title': '摄影艺术'} isPlaying= False
+remote screenshot bytes: 787816 png= True
+DEBUG_SMOKE_OK
+```
+
+- `GET /status` → JSON 正确，`version=2.0.1`、`build=21`、`auth.state=loggedIn`、`library.songs=20`、`debugServer.isRunning=true`；
+- `GET /songs?scope=all&limit=3` → `count=3 / total=20`，`demo-01/02/03` 字段完整（title/artist/rawName/size/favorite/downloaded/current）；
+- `GET /logs?tail=12` → 返回 `[debug] server ready http://192.168.64.14:8899 port=8899`；
+- `GET /screenshot.png` → 787,816 字节，PNG 签名正确（保存即 `docs/debug-smoke/remote-screenshot.png`，是“在线调试”设置页的远程截屏）；
+- `POST /action/play?id=demo-01` → 返回 `ok:true, artist:许嵩, title:摄影艺术`；2 秒后 `/status` 的 `playback.current` 已切到 `demo-01`、`currentLine` 已随歌词更新。
+- **说明**：`-uiDemo` 没有真实天翼云盘登录态；`playSong` 解析直链失败后走了真实 App 的「登录状态已失效」分支（`authState=loggedOut`），所以烟测里的“after play”状态不是真实播放验证。真实设备上用 `/action/play` 播放需要有效登录态；这一步要真机确认。`action-play.json` / `status.json` / `songs.json` / `logs.txt` / `remote-screenshot.png` 已复制到 `docs/debug-smoke/`。`status-after-play.json` 等原始文件留在 Actions 截图 artifact。
+- 未在 CI 中调用的接口：`/`、`/session`、`POST /action/scan`、`/action/sync`、`/action/pause|resume|toggle|next|prev|seek`（路由与返回代码已实现；真机验收清单里逐项确认）。
+
+## 4. 2.0.1 代码改动摘要
+
+### 扫描边扫边出（`Sources/AppModel+Library.swift`）
+
+- 扫描开始：`scanBackupSongs = songs; songs = []; rebuildDisplay()` → 旧列表清空并进入扫描态；
+- 每处理完一个文件夹的结果（最多 4 个并发为一组，逐个结果处理）：把通过扩展名 / 2–150MB 过滤的文件加入 `found`，**立刻** `songs = foundOrder.compactMap { found[$0] }; rebuildDisplay()`；同时更新 `scanFound / scanFolders / scanPages / scanMessage`；
+- 扫描失败：`songs = scanBackupSongs; rebuildDisplay()`，不写 `library.json`，提示「扫描未完整…已恢复原曲库」；
+- 完成：`songs = ordered`、`StoreIO.save(songs, to: AppPaths.library)`、原有清理当前歌曲 / 定位 / 同步逻辑不变；
+- 并发安全：`logout()` 增加 `scanGeneration &+= 1` 并清空快照；`handleSessionExpired()` 若正在扫描则中止、恢复旧曲库、置 `scanFailed` 提示；`scan()` 在结果循环与组后检查 generation；
+- 我喜欢的空列表在 `isScanning` 时也显示扫描占位，而不是“还没有收藏”。
+
+### 在线调试（`Sources/DebugServer.swift`、`Sources/UI/SettingsView.swift`、`AppModel.swift`、`Models.swift`、`project.yml`）
+
+- `DebugServer`（`ObservableObject` + `NWListener`，端口 `8899`，TCP；非 demo 时广告 Bonjour `_cloudmusic._tcp`）；支持 HTTP/1.1 解析、查询参数、CORS、`Connection: close`、12s 连接超时；
+- `GET`：`/`（帮助）、`/status`、`/songs`、`/logs`、`/session`、`/screenshot.png`；
+- `POST`：`/action/scan`、`/action/sync`、`/action/play?id=`、`/action/pause`、`/action/resume`、`/action/toggle`、`/action/next`、`/action/prev`、`/action/seek?seconds=`；
+- 设置新增「在线调试」卡片（开关、运行状态、地址、复制地址、刷新地址、接口提示、权限提示），默认开（`AppSettings.debugServerEnabled = true`，旧设置文件缺字段默认 true）；
+- `bootstrap` 启动服务（demo 除外）；`settingsChanged` 即时启停；`onAppBecameActive` 重新启动；`DemoSupport -uiDebugServer` 才在 demo 启动（避免截图时弹权限）；
+- `Info.plist`：`NSLocalNetworkUsageDescription`、`NSBonjourServices [_cloudmusic._tcp]`；
+- 不返回 Cookie 值、密码、完整直链；动作写 `[debug]` 诊断日志；文档 `docs/ONLINE-DEBUG.md`。
+
+### 版本
+
+- 2.0.0 (20) → **2.0.1 (21)**：`project.yml`、`AppModel.appVersion/appBuild`、README / 使用说明 / 验证记录 / 截图 / IPA 文件名同步更新。旧 `v2.0.0` tag 与交付目录保留。
+
+## 5. 需要你真机确认的清单（2.0.1）
+
+1. **安装**：用你的证书签 `CloudMusic-2.0.1-unsigned.ipa`，覆盖安装到现有 2.0.0 上（同 Bundle ID，数据保留；不要先卸载）。首次打开可能会弹 **「本地网络」权限**，请点**允许**。
+2. **在线调试**：设置 → 在线调试，确认显示 **运行中** 与地址 `http://192.168.x.x:8899`。电脑（同一 Wi-Fi）执行：
+   ```bash
+   curl http://192.168.x.x:8899/status
+   curl -o shot.png http://192.168.x.x:8899/screenshot.png
+   curl 'http://192.168.x.x:8899/logs?tail=100'
+   ```
+   若打不开：确认手机和电脑同一 Wi-Fi、App 在前台、卡片「运行中」；检查 系统设置 → 隐私与安全性 → 本地网络 → 云盘音乐；或先试手机热点。公共 Wi-Fi 不建议开。不用时在设置里关闭。
+3. **边扫边出（真实账号）**：
+   - 在本地音乐点右上角「扫描」→ 观察列表是否**边扫边出现歌曲**、顶部是否显示「正在扫描… 已发现 N 首 · M 个文件夹」、按钮是否为「扫描中」；
+   - 同时电脑上 `curl .../status`（或 `/songs?scope=all&limit=5`）观察 `scan.isScanning / scan.found / library.songs` 是否随扫描增长（可用 `docs/ONLINE-DEBUG.md` 的 while 循环）；这只读状态，不会打断扫描；
+   - 等扫描完成，核对曲库总数 / 收藏命中是否与之前 / 手机 / 电脑一致；
+   - 故意断网或等一页失败：列表应恢复为扫描前的旧曲库，并提示「扫描未完整…已恢复原曲库」，旧 `library.json` 不被半截数据覆盖（如失败后点扫描可重来）。
+   - 也测试：扫描进行中点一首已出现的歌 / 收藏 / 切换页面 / 切到「我喜欢的」；扫描中退出登录或登录过期后重新登录，确认不会残留半截列表。
+4. **远程动作（真实账号）**：`curl -X POST .../action/scan`、`.../action/sync`、`.../action/play?id=<歌曲ID>`（ID 从 `/songs` 取）、`/action/pause`、`/action/resume`、`/action/seek?seconds=30`；观察 `/status` 的 `scan`、`sync`、`playback` 变化与 App 界面 / 声音。真实播放需要有效登录态。
+5. **2.0.0 原有验收项**（登录 / 取直链播放 / 歌词 / 收藏·歌词·偏移·删除同步 / 下载缓存 / 设置 / 诊断日志 / 登录过期）继续按上一版清单确认；2.0.1 未改这些代码路径，除 `handleSessionExpired` 相关边界与设置新增字段。
+
+## 6. 验证边界（如实说明）
+
+- **已实测**：Release 云构建；31/31 单测；21 屏模拟器 UI（含 19-scanning、20-settings-debug、13-login）；**模拟器内** App 的 HTTP 服务从 runner 通过 127.0.0.1:8899 真实访问（status/songs/logs/screenshot/action）；IPA 结构、2.0.1/21、本地网络描述、Bonjour、未签名校验。
+- **未实测**：真实 iPhone 签名安装 / 本地网络权限弹窗 / 局域网（Wi-Fi）访问；真实天翼云盘账号下的边扫边出、扫描失败回滚、登录→播放→同步→下载全链路；`/action/play` 的真实出声。原因：无真机 / 无可复用同 IP 登录态（云盘 Cookie 绑定 IP）。
+- 演示模式（`-uiDemo`）没有真实账号：`/action/play` 会走登录失效分支；不要把它当真实播放结果。`docs/debug-smoke/` 中保留的是 play 前的 status / songs / logs / remote screenshot 与 action-play 返回。
+- 在线调试接口没有鉴权，仅限局域网 + 默认开 + 可在设置关闭；**不要在不信任的 Wi-Fi 下开启**；不暴露 Cookie 值 / 密码 / 完整下载地址。
+
+## 7. 复现
 
 ```powershell
-# 本机 Windows 上只做源码编辑；构建/截图均通过 GitHub Actions：
-# 1) push 到 main 触发 build.yml
-# 2) 手动触发 ui-snapshots.yml
-# 或在 macOS：
+# Windows 源码编辑；构建与截图在 GitHub Actions
+# push main → build.yml；手动 dispatch ui-snapshots.yml
+# 或 macOS：
 brew install xcodegen && xcodegen generate
-xcodebuild -project CloudMusic.xcodeproj -scheme LogicTests \
-  -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO test
-xcodebuild -project CloudMusic.xcodeproj -scheme CloudMusic \
-  -configuration Release -sdk iphoneos -derivedDataPath build \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+xcodebuild test -project CloudMusic.xcodeproj -scheme LogicTests -destination 'platform=macOS' \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+xcodebuild -project CloudMusic.xcodeproj -scheme CloudMusic -configuration Release -sdk iphoneos \
+  -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
 ```
