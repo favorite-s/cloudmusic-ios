@@ -627,7 +627,10 @@ extension AppModel {
             MPMediaItemPropertyAlbumTitle: displayArtist(song),
             MPNowPlayingInfoPropertyElapsedPlaybackTime: progress,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
-            MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
+            // 明确声明这是音频媒体会话：iOS 26 上系统“正在播放 / 灵动岛”对媒体类型缺失时
+            // 可能出现点按无法回到 App 的问题（社区对 now-playing 的 hardening 做法）。
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue
         ]
         if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
         if let cover = currentCover {
