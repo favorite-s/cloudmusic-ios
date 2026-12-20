@@ -1,0 +1,256 @@
+{
+  "finishedAt" : "2026-12-20T09:13:38Z",
+  "load" : [
+    {
+      "id" : "lx-changqing",
+      "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac)；kw(取链，128k\/320k\/flac)；mg(取链，128k\/320k\/flac)；tx(取链，128k\/320k\/flac)；kg(取链，128k\/320k\/flac)",
+      "ms" : 754,
+      "name" : "长青",
+      "ok" : true
+    },
+    {
+      "id" : "lx-feichangdao",
+      "message" : "LX 脚本可用：wy(搜索+取链，128k\/320k\/flac\/flac24bit)；kw(搜索+取链，128k\/320k\/flac)；mg(搜索+取链，128k\/320k\/flac)；qs(搜索+取链，128k)；tx(取链，128k\/320k\/flac\/flac24bit)；kg(取链，128k\/320k\/flac\/flac24bit)",
+      "ms" : 86,
+      "name" : "飞长道",
+      "ok" : true
+    },
+    {
+      "id" : "lx-fish",
+      "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac)；kw(取链，128k\/320k\/flac\/flac24bit)；mg(取链，128k\/320k\/flac)；tx(取链，128k\/320k\/flac\/flac24bit)；kg(取链，128k\/320k\/flac)",
+      "ms" : 332,
+      "name" : "鱼类",
+      "ok" : true
+    },
+    {
+      "id" : "lx-flower",
+      "message" : "LX 脚本可用：wy(取链，128k)；kw(取链，128k)；mg(取链，128k)；tx(取链，128k)；kg(取链，128k)",
+      "ms" : 170,
+      "name" : "花",
+      "ok" : true
+    },
+    {
+      "id" : "lx-grass",
+      "message" : "LX 脚本可用：kw(取链，128k)",
+      "ms" : 179,
+      "name" : "草",
+      "ok" : true
+    },
+    {
+      "id" : "lx-helloworld",
+      "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac\/flac24bit\/hires\/atmos\/master)；kw(取链，atmos\/atmos_plus\/master\/128k\/320k\/flac\/flac24bit\/hires)；mg(取链，128k\/320k\/flac\/hires)；tx(取链，128k\/320k\/flac\/flac24bit\/hires\/atmos\/atmos_plus\/master)；kg(取链，128k\/320k\/flac\/hires\/atmos\/master)；local(取链，无音质)",
+      "ms" : 17,
+      "name" : "HelloWorld",
+      "ok" : true
+    },
+    {
+      "id" : "lx-huanyin",
+      "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac\/flac24bit)；kw(取链，128k\/320k\/flac\/flac24bit)；mg(搜索+取链，128k\/320k)；tx(取链，128k\/320k\/flac\/flac24bit)",
+      "ms" : 132,
+      "name" : "欢音",
+      "ok" : true
+    },
+    {
+      "id" : "lx-huibq",
+      "message" : "LX 脚本可用：wy(取链，128k\/320k)；kw(取链，128k\/320k)；mg(取链，128k\/320k)；tx(取链，128k\/320k)；kg(取链，128k\/320k)",
+      "ms" : 96,
+      "name" : "Huibq",
+      "ok" : true
+    },
+    {
+      "id" : "lx-hyw",
+      "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac\/flac24bit)；kw(取链，128k\/320k\/flac\/flac24bit)；mg(取链，128k\/320k\/flac\/flac24bit)；qs(取链，128k\/320k\/flac)；tx(取链，128k\/320k\/flac\/flac24bit)；kg(取链，128k\/320k\/flac\/flac24bit)；bili(取链，128k\/320k)；xm(取链，128k\/320k)；ytb(取链，128k\/320k)",
+      "ms" : 96,
+      "name" : "HYW",
+      "ok" : true
+    },
+    {
+      "id" : "lx-jiexiang",
+      "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac)；kw(取链，128k\/192k\/320k)；mg(取链，128k\/320k\/flac)；tx(取链，128k\/320k\/flac)；kg(取链，128k\/320k)",
+      "ms" : 19,
+      "name" : "解放香",
+      "ok" : true
+    },
+    {
+      "id" : "lx-juhe",
+      "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac\/flac24bit\/master)；kw(取链，128k\/320k\/flac\/flac24bit)；mg(取链，128k\/320k\/flac\/flac24bit)；tx(取链，128k\/320k\/flac\/flac24bit)；kg(取链，128k\/320k\/flac\/flac24bit)",
+      "ms" : 224,
+      "name" : "JuheApi",
+      "ok" : true
+    },
+    {
+      "id" : "lx-qdy",
+      "message" : "LX 脚本可用：wy(取链，24bit\/flac\/320k\/192k\/128k)；kw(取链，24bit\/flac\/320k\/192k\/128k)；mg(取链，24bit\/flac\/320k\/192k\/128k)；tx(取链，24bit\/flac\/320k\/192k\/128k)；kg(取链，24bit\/flac\/320k\/192k\/128k)；qsvip(取链，128k\/320k\/flac\/flac24bit)",
+      "ms" : 14,
+      "name" : "QDY",
+      "ok" : true
+    },
+    {
+      "id" : "lx-qingliang",
+      "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac)；kw(取链，128k\/320k\/flac)；tx(取链，128k)；kg(取链，128k\/320k\/flac)",
+      "ms" : 13,
+      "name" : "清凉",
+      "ok" : true
+    },
+    {
+      "id" : "lx-suyin",
+      "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac)；kw(搜索+取链，128k\/320k\/flac)；mg(搜索+取链，128k\/320k)；tx(取链，128k\/320k\/flac\/hires\/atmos\/master)",
+      "ms" : 82,
+      "name" : "素音",
+      "ok" : true
+    },
+    {
+      "id" : "lx-xinghai",
+      "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac\/hires\/atmos\/master)；kw(取链，128k\/320k\/flac)；mg(取链，128k\/320k\/flac)；qs(取链，128k\/320k\/flac\/spatial\/hires)；tx(取链，128k\/192k\/320k\/flac\/hires\/atmos\/atmos_plus\/master)；kg(取链，128k\/320k\/flac\/hires\/atmos\/master)",
+      "ms" : 82,
+      "name" : "星海",
+      "ok" : true
+    },
+    {
+      "id" : "lx-xinglan",
+      "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac)；kw(取链，128k\/192k\/320k\/flac\/flac24bit)；mg(取链，128k\/320k\/flac\/flac24bit\/hires\/atmos\/master)；qs(取链，128k\/320k\/flac\/spatial\/hires)；tx(取链，128k\/320k\/flac\/flac24bit\/hires\/atmos\/atmos_plus\/master)；kg(取链，128k\/320k\/flac\/hires\/atmos\/master)",
+      "ms" : 86,
+      "name" : "星澜",
+      "ok" : true
+    },
+    {
+      "id" : "lx-yuningxi",
+      "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac\/flac24bit\/hires\/atmos\/master)；kw(取链，128k\/320k\/flac\/flac24bit\/hires\/atmos\/atmos_plus\/master)；mg(取链，128k\/320k\/flac\/flac24bit\/hires)；tx(取链，128k\/320k\/flac\/flac24bit\/hires\/atmos\/atmos_plus\/master)；kg(取链，128k\/320k\/flac\/flac24bit\/hires\/atmos\/master)",
+      "ms" : 145,
+      "name" : "玉宁溪",
+      "ok" : true
+    }
+  ],
+  "loadOk" : 17,
+  "loadTotal" : 17,
+  "ok" : true,
+  "resolve" : [
+    {
+      "format" : "flac",
+      "host" : "kw-er.kuwo.cn",
+      "ms" : 573,
+      "name" : "晴天",
+      "ok" : true,
+      "platform" : "kw",
+      "quality" : "flac · 飞长道"
+    },
+    {
+      "format" : "m4a",
+      "host" : "sf6-cdn-tos.douyinstatic.com",
+      "ms" : 3804,
+      "name" : "晴天（杰伦）",
+      "ok" : true,
+      "platform" : "qs",
+      "quality" : "320k · HYW"
+    }
+  ],
+  "search" : {
+    "errors" : [
+      "飞长道 · 网易云音乐：@lx-source.js:74:33\n@lx-shim.js:280:25",
+      "飞长道 · 咪咕音乐：@lx-source.js:387:39",
+      "欢音 · 咪咕音乐：@lx-source.js:219:20",
+      "素音 · 咪咕音乐：@lx-source.js:406:46"
+    ],
+    "ms" : 8589,
+    "sample" : [
+      {
+        "artist" : "周杰伦",
+        "id" : "lx:lx-feichangdao:kw:MUSIC_228908",
+        "name" : "晴天",
+        "platform" : "kw",
+        "quality" : "酷我音乐 · 最高 flac",
+        "sourceLabel" : "飞长道"
+      },
+      {
+        "artist" : "Lucky小爱",
+        "id" : "lx:lx-feichangdao:kw:MUSIC_443391658",
+        "name" : "晴天 (深情版)",
+        "platform" : "kw",
+        "quality" : "酷我音乐 · 最高 flac",
+        "sourceLabel" : "飞长道"
+      },
+      {
+        "artist" : "周杰伦",
+        "id" : "lx:lx-feichangdao:kw:MUSIC_80456317",
+        "name" : "晴天 (Live)",
+        "platform" : "kw",
+        "quality" : "酷我音乐 · 最高 flac",
+        "sourceLabel" : "飞长道"
+      },
+      {
+        "artist" : "哇欣",
+        "id" : "lx:lx-feichangdao:qs:7711446756395255843",
+        "name" : "晴天（杰伦）",
+        "platform" : "qs",
+        "quality" : "汽水音乐 · 最高 128k",
+        "sourceLabel" : "飞长道"
+      },
+      {
+        "artist" : "顾屿",
+        "id" : "lx:lx-feichangdao:qs:7660721135748745251",
+        "name" : "晴天（原版）",
+        "platform" : "qs",
+        "quality" : "汽水音乐 · 最高 128k",
+        "sourceLabel" : "飞长道"
+      },
+      {
+        "artist" : "晚风纯音",
+        "id" : "lx:lx-feichangdao:qs:7676337516358617115",
+        "name" : "晴天",
+        "platform" : "qs",
+        "quality" : "汽水音乐 · 最高 128k",
+        "sourceLabel" : "飞长道"
+      },
+      {
+        "artist" : "何慢慢",
+        "id" : "lx:lx-feichangdao:qs:7703071117538707456",
+        "name" : "晴天 (DJ版)",
+        "platform" : "qs",
+        "quality" : "汽水音乐 · 最高 128k",
+        "sourceLabel" : "飞长道"
+      },
+      {
+        "artist" : "黄靖轩",
+        "id" : "lx:lx-feichangdao:qs:7676337516358518811",
+        "name" : "晴天（雨渐渐）",
+        "platform" : "qs",
+        "quality" : "汽水音乐 · 最高 128k",
+        "sourceLabel" : "飞长道"
+      },
+      {
+        "artist" : "张俊采",
+        "id" : "lx:lx-feichangdao:qs:7681906039042033705",
+        "name" : "晴天(致敬杰伦)",
+        "platform" : "qs",
+        "quality" : "汽水音乐 · 最高 128k",
+        "sourceLabel" : "飞长道"
+      },
+      {
+        "artist" : "一枝鱼",
+        "id" : "lx:lx-feichangdao:qs:7677856022531524614",
+        "name" : "故事的小黄花",
+        "platform" : "qs",
+        "quality" : "汽水音乐 · 最高 128k",
+        "sourceLabel" : "飞长道"
+      },
+      {
+        "artist" : "晴天",
+        "id" : "lx:lx-feichangdao:qs:7402972976926672911",
+        "name" : "晴天",
+        "platform" : "qs",
+        "quality" : "汽水音乐 · 最高 128k",
+        "sourceLabel" : "飞长道"
+      },
+      {
+        "artist" : "J.sheoy",
+        "id" : "lx:lx-feichangdao:qs:7485660908549720080",
+        "name" : "晴天",
+        "platform" : "qs",
+        "quality" : "汽水音乐 · 最高 128k",
+        "sourceLabel" : "飞长道"
+      }
+    ],
+    "tracks" : 27
+  },
+  "startedAt" : "2026-12-20T09:13:24Z"
+}
