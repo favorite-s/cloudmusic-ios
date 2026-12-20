@@ -33,8 +33,8 @@ struct ExportedFile: Identifiable {
 final class AppModel: ObservableObject {
     static let shared = AppModel()
 
-    static let appVersion = "2.3.7"
-    static let appBuild = "52"
+    static let appVersion = "2.3.8"
+    static let appBuild = "53"
 
     // MARK: Auth
     @Published var authState: AuthState = .checking
@@ -182,6 +182,8 @@ final class AppModel: ObservableObject {
     var syncGeneration = 0
     var syncIsRunning = false
     var syncAgain = false
+    /// 当前这轮 sync 开始时的 persistedSync.changedAt；用于合并 sync 期间的重复触发（只有本地数据真的变了才排下一轮）。
+    var syncStartedChangedAt: Int64 = 0
 
     var player: AVPlayer?
     var playerItem: AVPlayerItem?
@@ -361,7 +363,14 @@ final class AppModel: ObservableObject {
         } else {
             rebuildDisplay()
             locateCurrentIfPossible()
-            scheduleSync(delay: 0.25)
+            // 2.3.8：启动时若上次同步很近（<30s）且无本地改动，不再重复一次全量 sync；
+            // 回前台/定时仍会按需补查（文件未变时只一次根目录 list）。
+            if needsForegroundSyncCheck(threshold: 30) || persistedSync.dirty {
+                DiagLog.log("sync", "startup trigger lastSyncAt=\(persistedSync.lastSyncAt) dirty=\(persistedSync.dirty)")
+                scheduleSync(delay: 0.25)
+            } else {
+                DiagLog.log("sync", "startup sync skipped (recent) lastSyncAt=\(persistedSync.lastSyncAt)")
+            }
         }
     }
 
@@ -622,7 +631,7 @@ final class AppModel: ObservableObject {
         isLyricsPage = false
         if page == .recent { rebuildDisplay() }
         locateCurrentIfPossible()
-        if needsForegroundSyncCheck() { scheduleSync(delay: 0.2) }
+        // 2.3.8：关播放页不再触发同步（回前台/每 2 分钟/修改后已经覆盖；避免“关播放器就卡一下”）。
     }
 
     func openLyricSearch(for song: Song? = nil) {
@@ -685,8 +694,12 @@ final class AppModel: ObservableObject {
     }
 
     var syncStatusShort: String {
-        if syncInProgress { return "自动同步中…" }
-        if !persistedSync.lastError.isEmpty { return "自动同步未生效" }
+        // 2.3.8：把“正在同步 / 上次成功时间”直接显示在收藏页状态行，等待可见。
+        if syncInProgress { return "同步中…" }
+        if !persistedSync.lastError.isEmpty { return "同步未生效" }
+        if persistedSync.syncedOnce, persistedSync.lastSyncAt > 0 {
+            return "已同步 \(Format.clock(persistedSync.lastSyncAt))"
+        }
         if persistedSync.syncedOnce { return "自动同步" }
         return "待同步"
     }
@@ -715,6 +728,11 @@ final class AppModel: ObservableObject {
     // MARK: - Rebuild display (search / sort / grouping / pages)
 
     func rebuildDisplay() {
+        let rebuildStartedAt = Date()
+        defer {
+            let ms = Int(Date().timeIntervalSince(rebuildStartedAt) * 1000)
+            if ms >= 8 { DiagLog.log("perf", "rebuildDisplay page=\(page) songs=\(songs.count) took=\(ms)ms") }
+        }
         // 设置页不显示列表：点「设置」时完全不需要构建 671 首的 plan / 收藏排序 / 搜索过滤。
         // 旧实现每次都 buildPlan，再在 SettingsView.onAppear 同步扫目录统计缓存 → 点设置明显卡。
         // 离开设置页时 selectPage(.library/...) 会重新 rebuildDisplay。

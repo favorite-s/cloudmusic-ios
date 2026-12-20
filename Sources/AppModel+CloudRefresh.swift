@@ -30,6 +30,7 @@ extension AppModel {
     /// 离开前台：停定时器 + 取消待执行的 debounce；进行中的刷新回来后会因 appIsActive=false 丢弃结果。
     func onAppEnteredBackground() {
         appIsActive = false
+        DiagLog.log("life", "background")
         cloudFolderRefreshTimerTask?.cancel()
         cloudFolderRefreshTimerTask = nil
         cloudFolderRefreshTask?.cancel()
@@ -46,6 +47,8 @@ extension AppModel {
     /// debounce 0.3s + 5s 节流 + 防重入；失败静默（只日志）。
     func scheduleCloudFolderRefresh(reason: String, force: Bool = false) {
         guard appIsActive, authState == .loggedIn, !isDemo, !accountKey.isEmpty, !isScanning else { return }
+        // 2.3.8：同步进行中先不跑 B（list /云盘音乐 12 页很吃网络）；同步结束后的 20s 定时器会补上。
+        guard !syncIsRunning else { return }
         // 只在云盘音乐首页可见时做：设置页 / 播放页 / 抽屉打开时不做，回列表时再触发（避免与设置滚动 / 播放抢主线程）。
         guard page == .library, !isPlayerPresented else { return }
         if cloudFolderRefreshRunning { return }
@@ -63,6 +66,7 @@ extension AppModel {
     /// 不删除（扫描根 `/` != `/云盘音乐`）；不新增任何共享字段；失败只 DiagLog。
     func refreshCloudFolderLight(reason: String) async {
         guard appIsActive, authState == .loggedIn, !isDemo, !accountKey.isEmpty, !isScanning else { return }
+        guard !syncIsRunning else { return }
         guard scanBackupSongs == nil else { return }
         if reason != "debug" {
             // 设置 / 播放页 / 抽屉不刷新；debug 手动触发例外。

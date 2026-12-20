@@ -453,7 +453,36 @@ struct LibraryPage: View {
                     .minimumScaleFactor(0.72)
             }
             Spacer(minLength: 0)
-            if model.page == .library, activeTab == .favorites, !model.isScanning {
+            if model.page == .library, activeTab == .local, !model.isScanning {
+                // 2.3.8：云盘音乐页也显示“同步中… / 已同步 HH:mm”，点一下即可手动同步（等待可见 + 不用切到收藏页）。
+                Button {
+                    Haptic.tap()
+                    model.requestManualSync()
+                } label: {
+                    HStack(spacing: 4) {
+                        if model.syncInProgress {
+                            ProgressView().controlSize(.mini).tint(C.accent)
+                        } else {
+                            Image(systemName: model.persistedSync.lastError.isEmpty
+                                  ? (model.persistedSync.lastSyncAt > 0 ? "checkmark.icloud" : "arrow.triangle.2.circlepath")
+                                  : "exclamationmark.icloud")
+                                .font(.system(size: 10.5, weight: .semibold))
+                        }
+                        Text(localSyncPillLabel)
+                            .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    .foregroundStyle(model.persistedSync.lastError.isEmpty ? C.accent : C.amber)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(C.surface2.opacity(0.86), in: Capsule(style: .continuous))
+                    .overlay(Capsule(style: .continuous).stroke(C.border.opacity(0.55), lineWidth: 0.6))
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.95))
+                .disabled(model.syncInProgress)
+                .accessibilityLabel(model.syncInProgress ? "正在同步" : "同步，\(localSyncPillLabel)")
+            } else if model.page == .library, activeTab == .favorites, !model.isScanning {
                 Button {
                     Haptic.tap()
                     model.requestManualSync()
@@ -499,6 +528,15 @@ struct LibraryPage: View {
         .padding(.horizontal, 20)
         .padding(.top, 10)
         .padding(.bottom, 6)
+    }
+
+    private var localSyncPillLabel: String {
+        if model.syncInProgress { return "同步中…" }
+        if !model.persistedSync.lastError.isEmpty { return "同步失败" }
+        if model.persistedSync.lastSyncAt > 0 {
+            return "已同步 \(Format.clock(model.persistedSync.lastSyncAt))"
+        }
+        return "同步"
     }
 
     // MARK: List

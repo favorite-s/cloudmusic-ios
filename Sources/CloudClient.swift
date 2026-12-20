@@ -269,17 +269,20 @@ final class CloudClient {
     }
 
     /// 根目录全部文件（分页，供同步名单查找）。
+    /// 2.3.8：pageSize 60 → 100（真机根目录约 72 项：以前 60+12 要串行请求 2 页，现在 1 页拿完；
+    /// 上传路径要 list 3 次，单这一项约省 1–2 个 RTT）。
     func listRootFilesAll() async throws -> [CloudFile] {
         var out: [CloudFile] = []
         var page = 1
+        let pageSize = 100
         while page <= 200 {
-            let result = try await listFolder(folderId: "-11", pageNum: page)
+            let result = try await listFolder(folderId: "-11", pageNum: page, pageSize: pageSize)
             out.append(contentsOf: result.files.filter { !$0.isFolder })
             let got = result.files.count + result.folders.count
             if let count = result.count {
-                if page * 60 >= count { break }
+                if page * pageSize >= count { break }
             }
-            if got < 60 { break }
+            if got < pageSize { break }
             page += 1
         }
         return out
@@ -554,7 +557,9 @@ final class CloudClient {
             do {
                 let url = try await resolveStreamURL(fileId: fileId)
                 var req = request(url: url, accept: "*/*")
-                req.timeoutInterval = 25
+                // 2.3.8：同步名单是小 JSON；单次下载 25s → 15s，避免一次卡住把整轮同步拖很久；
+                // 仍保留 2 次尝试（第一次 403/超时会重试一次）。
+                req.timeoutInterval = 15
                 let (data, resp) = try await plainSession.data(for: req)
                 guard let http = resp as? HTTPURLResponse else { throw CloudError.network("网络请求失败") }
                 if (200..<300).contains(http.statusCode) {
@@ -664,9 +669,12 @@ final class CloudClient {
         guard data.count <= 10 * 1024 * 1024 else {
             throw CloudError.upload("名单文件超过单分片大小")
         }
-        let brief = try await getBriefInfo()
+        // 2.3.8：getBriefInfo 与 getRsaKey 互不依赖，并发取；上传链路从 6 个串行 RTT 降到 5 个。
+        async let briefTask = getBriefInfo()
+        async let rsaTask = getRsaKey()
+        let brief = try await briefTask
         guard !brief.sessionKey.isEmpty else { throw CloudError.upload("云盘会话缺少 sessionKey") }
-        let rsa = try await getRsaKey()
+        let rsa = try await rsaTask
         guard let pubKey = CryptoSupport.rsaPublicKey(pem: rsa.pubKey) else {
             throw CloudError.upload("上传公钥解析失败")
         }

@@ -20,6 +20,7 @@ extension AppModel {
 
     func onAppBecameActive() {
         appIsActive = true
+        DiagLog.log("life", "active")
         if !DemoSupport.isDemo, settings.debugServerEnabled,
            !DebugServer.shared.isRunning, !DebugServer.shared.isStarting {
             DebugServer.shared.start()
@@ -32,6 +33,7 @@ extension AppModel {
         // B：回到前台立即轻量刷新 /云盘音乐，并恢复 20s 定时器。
         onAppBecameActiveCloudRefresh()
         if needsForegroundSyncCheck(threshold: 60) {
+            DiagLog.log("sync", "foreground trigger lastSyncAt=\(persistedSync.lastSyncAt)")
             scheduleSync(delay: 0.3)
         }
     }
@@ -46,7 +48,7 @@ extension AppModel {
                     break
                 }
                 guard let self, !Task.isCancelled else { break }
-                if self.authState == .loggedIn, !self.syncIsRunning,
+                if self.authState == .loggedIn, self.appIsActive, !self.syncIsRunning,
                    self.needsForegroundSyncCheck(threshold: 110) {
                     self.scheduleSync(delay: 0.05)
                 }
@@ -65,13 +67,16 @@ extension AppModel {
         // 然后失败 Toast + 重试。运行中只标记 syncAgain，由 defer 统一再排下一轮。
         if !syncIsRunning { syncRetryTask?.cancel() }
         StoreIO.save(persistedSync, to: AppPaths.sync)
-        scheduleSync(delay: 0.7)
+        // 2.3.8：本地改动后 0.4s 开跑（先合并短时间多次触发；不再白等 0.7s）。
+        scheduleSync(delay: 0.4)
     }
 
     func scheduleSync(delay: TimeInterval) {
         guard !isDemo, authState == .loggedIn, !accountKey.isEmpty else { return }
         if syncIsRunning {
-            syncAgain = true
+            // 2.3.8：只有 sync 进行期间本地账号数据真的变了才排下一轮；
+            // 回前台 / 定时 / 关播放页等“新鲜度检查”不再把一轮正在跑的 sync 变成连续两轮。
+            if persistedSync.changedAt > syncStartedChangedAt { syncAgain = true }
             return
         }
         syncDebounceTask?.cancel()
@@ -148,27 +153,42 @@ extension AppModel {
     /// - 当前歌被远端删除 → 停止；
     /// - 仅歌词 / 偏移变化 → 立刻 reloadCurrentLyricsFromStore（当前播放页 / 底栏 / 锁屏歌词 / offset 立即刷新）。
     private func applyMergedSyncResult(_ result: SyncMergeResult) {
-        favorites = result.favorites
-        favoriteRemoved = result.favoriteRemoved
-        deletedEvents = result.deleted
+        let applyStarted = Date()
+        let oldFavorites = favorites
+        let oldRemoved = favoriteRemoved
+        let oldDeleted = deletedEvents
+        let oldChosen = chosenLyrics
+        let oldOffsets = lyricOffsets
+        if result.favorites != favorites { favorites = result.favorites }
+        if result.favoriteRemoved != favoriteRemoved { favoriteRemoved = result.favoriteRemoved }
+        if result.deleted != deletedEvents { deletedEvents = result.deleted }
         // 2.3.7：账号共享歌词/偏移里即使还有设备歌曲（旧版本镜像 / 其它端旧数据）也不落进账号层；
         // 设备歌曲只在 deviceLyrics 里保存。收藏不在此过滤（收藏仍跟账号）。
         let deviceIDs = deviceOwnedLyricIDs()
-        chosenLyrics = Dictionary(uniqueKeysWithValues: result.lyrics.filter { !deviceIDs.contains($0.id) }
+        let newChosen = Dictionary(uniqueKeysWithValues: result.lyrics.filter { !deviceIDs.contains($0.id) }
             .map { ($0.id, $0) })
-        lyricOffsets = Dictionary(uniqueKeysWithValues: result.offsets.filter { !deviceIDs.contains($0.id) }
+        let newOffsets = Dictionary(uniqueKeysWithValues: result.offsets.filter { !deviceIDs.contains($0.id) }
             .map { ($0.id, $0) })
-        saveFavoritesLocal()
-        saveDeletedLocal()
-        persistChosenLyrics()
-        persistOffsets()
-        let displayChanged = result.favoritesChanged || result.removedChanged || result.deletedChanged
+        let chosenChanged = newChosen != oldChosen
+        let offsetsChanged = newOffsets != oldOffsets
+        if chosenChanged { chosenLyrics = newChosen; persistChosenLyrics() }
+        if offsetsChanged { lyricOffsets = newOffsets; persistOffsets() }
+        // 2.3.8：文件没变化就跳过重写（以前每次 sync 都写 favorites / deleted / chosen / offsets 四个文件）。
+        let favChanged = favorites != oldFavorites || favoriteRemoved != oldRemoved
+        let deletedChanged = deletedEvents != oldDeleted
+        if favChanged { saveFavoritesLocal() }
+        if deletedChanged { saveDeletedLocal() }
+        let displayChanged = favorites != oldFavorites || favoriteRemoved != oldRemoved || deletedEvents != oldDeleted
         if displayChanged { rebuildDisplay() }
         if let cur = currentSong, isDeleted(cur) {
             stopPlayback(clearCurrent: true)
             showToast("当前歌曲已从其他设备删除")
-        } else if result.lyricsChanged || result.offsetsChanged {
+        } else if chosenChanged || offsetsChanged {
             reloadCurrentLyricsFromStore()
+        }
+        let applyMs = Int(Date().timeIntervalSince(applyStarted) * 1000)
+        if favChanged || deletedChanged || chosenChanged || offsetsChanged || applyMs >= 20 {
+            DiagLog.log("sync", "apply fav=\(favChanged) del=\(deletedChanged) lyr=\(chosenChanged) off=\(offsetsChanged) took=\(applyMs)ms")
         }
     }
 
@@ -179,7 +199,7 @@ extension AppModel {
             return
         }
         if syncIsRunning {
-            syncAgain = true
+            if persistedSync.changedAt > syncStartedChangedAt { syncAgain = true }
             if manual { showSyncToast("正在同步，请稍候…") }
             return
         }
@@ -194,9 +214,12 @@ extension AppModel {
         let gen = syncGeneration
         let accountAtStart = accountKey
         let startedChangedAt = persistedSync.changedAt
+        syncStartedChangedAt = startedChangedAt
         let wasDirty = persistedSync.dirty
         var didUpload = false
         var finishedOK = false
+        let syncStartedAt = Date()
+        func elapsedMs() -> Int { Int(Date().timeIntervalSince(syncStartedAt) * 1000) }
 
         DiagLog.log("sync", "start manual=\(manual) local fav=\(favorites.count) rem=\(favoriteRemoved.count) lyr=\(chosenLyrics.count) off=\(lyricOffsets.count) del=\(deletedEvents.count)")
 
@@ -208,76 +231,102 @@ extension AppModel {
                     syncAgain = false
                     scheduleSync(delay: 0.3)
                 }
-                // B：收藏同步完成后轻量刷新 /云盘音乐（不新增共享字段）。
-                if finishedOK { scheduleCloudFolderRefresh(reason: "sync") }
+                // 2.3.8：sync 完成后不再立即触发 B 目录刷新（同步并不新增歌曲；B 由回前台/进首页/20s 定时器负责），
+                // 避免刚同步完又拉 12 页 /云盘音乐 抢网络。
             }
         }
 
         do {
+            let listStartedAt = Date()
             let files = try await CloudClient.shared.listRootFilesAll()
             if gen != syncGeneration || accountKey != accountAtStart { return }
+            let listMs = Int(Date().timeIntervalSince(listStartedAt) * 1000)
             let initialSelection = latestSyncCandidate(files)
             var candidates = initialSelection.candidates
             var latest = initialSelection.latest
-            let legacy = latest.map { SyncLogic.isLegacyFileName($0.name) } ?? false
+            var mergedLatest: CloudFile? = latest
+            var result = SyncMergeResult()
+            var skippedUpToDate = false
+            let sameAsLast = latest != nil && latest?.name == persistedSync.lastFile
+                && persistedSync.syncedOnce && persistedSync.lastError.isEmpty
+            let dirtyNow = persistedSync.dirty || persistedSync.changedAt != startedChangedAt
 
-            var remote = SharedSyncFile()
-            let hasRemote: Bool
-            if let latest {
-                hasRemote = true
-                let data = try await CloudClient.shared.downloadFileData(fileId: latest.id)
-                if gen != syncGeneration || accountKey != accountAtStart { return }
-                do {
-                    remote = try JSONDecoder().decode(SharedSyncFile.self, from: data)
-                } catch {
-                    throw SyncError.invalidFile("云端名单解析失败：\(error.localizedDescription)")
-                }
-                DiagLog.log("sync", "remote file=\(latest.name) fav=\(remote.favorites.count) lyr=\(remote.lyrics.count) off=\(remote.lyricOffsets.count) del=\(remote.deleted.count)")
+            if sameAsLast, !dirtyNow {
+                // 2.3.8：远端名单（按文件名）没变、本地也没改动 → 不再下载/解析/合并/写库；
+                // 只做一次根目录 list 就结束（回前台/每 2 分钟/手动“立即同步”都走这里）。
+                skippedUpToDate = true
+                result.needsUpload = false
+                DiagLog.log("sync", "up-to-date skip file=\(latest?.name ?? "") list=\(listMs)ms")
+            } else if sameAsLast, dirtyNow {
+                // 远端没变、只有本地改动：不需要下载/合并，直接进入 pre-upload re-read → 上传。
+                result.needsUpload = true
+                DiagLog.log("sync", "local dirty, remote unchanged -> skip download list=\(listMs)ms")
             } else {
-                hasRemote = false
+                let legacy = latest.map { SyncLogic.isLegacyFileName($0.name) } ?? false
+                var remote = SharedSyncFile()
+                let hasRemote = latest != nil
+                if let latest {
+                    let dlStartedAt = Date()
+                    let data = try await CloudClient.shared.downloadFileData(fileId: latest.id)
+                    if gen != syncGeneration || accountKey != accountAtStart { return }
+                    do {
+                        remote = try JSONDecoder().decode(SharedSyncFile.self, from: data)
+                    } catch {
+                        throw SyncError.invalidFile("云端名单解析失败：\(error.localizedDescription)")
+                    }
+                    let dlMs = Int(Date().timeIntervalSince(dlStartedAt) * 1000)
+                    DiagLog.log("sync", "remote file=\(latest.name) fav=\(remote.favorites.count) lyr=\(remote.lyrics.count) off=\(remote.lyricOffsets.count) del=\(remote.deleted.count) list=\(listMs)ms download=\(dlMs)ms")
+                }
+
+                // 下载/解析期间本机又发生改动：本轮放弃，稍后重来（避免用旧合并结果覆盖新改动）。
+                if persistedSync.changedAt != startedChangedAt {
+                    DiagLog.log("sync", "local changed during fetch, retry later took=\(elapsedMs())ms")
+                    finishedOK = true
+                    syncAgain = true
+                    return
+                }
+                if wasDirty && persistedSync.changedAt != startedChangedAt { return }
+
+                // 2.3.7：账号→设备层「只补空」迁移（旧版本下载的歌曲若设备层还空，先保住账号已有词/偏移），
+                // 再做设备行过滤；之后的远端合并不会覆盖设备层。
+                migrateAllDownloadedLyricsToDeviceIfNeeded()
+                let localState = SyncLocalState(favorites: favorites,
+                                                favoriteRemoved: favoriteRemoved,
+                                                lyrics: accountSyncLyrics(),
+                                                offsets: accountSyncOffsets(),
+                                                deleted: deletedEvents,
+                                                dirty: persistedSync.dirty)
+                let mergeStartedAt = Date()
+                result = SyncLogic.merge(local: localState, remote: remote, hasRemote: hasRemote, legacy: legacy)
+                let mergeMs = Int(Date().timeIntervalSince(mergeStartedAt) * 1000)
+                let applyStartedAt = Date()
+                applyMergedSyncResult(result)
+                let applyMs = Int(Date().timeIntervalSince(applyStartedAt) * 1000)
+                DiagLog.log("sync", "merge=\(mergeMs)ms apply=\(applyMs)ms needsUpload=\(result.needsUpload)")
             }
-
-            // 下载/解析期间本机又发生改动：本轮放弃，稍后重来（避免用旧合并结果覆盖新改动）。
-            if persistedSync.changedAt != startedChangedAt {
-                DiagLog.log("sync", "local changed during fetch, retry later")
-                finishedOK = true
-                syncAgain = true
-                return
-            }
-            if wasDirty && persistedSync.changedAt != startedChangedAt { return }
-
-            // 2.3.7：账号→设备层「只补空」迁移（旧版本下载的歌曲若设备层还空，先保住账号已有词/偏移），
-            // 再做设备行过滤；之后的远端合并不会覆盖设备层。
-            migrateAllDownloadedLyricsToDeviceIfNeeded()
-            let localState = SyncLocalState(favorites: favorites,
-                                            favoriteRemoved: favoriteRemoved,
-                                            lyrics: accountSyncLyrics(),
-                                            offsets: accountSyncOffsets(),
-                                            deleted: deletedEvents,
-                                            dirty: persistedSync.dirty)
-            var result = SyncLogic.merge(local: localState, remote: remote, hasRemote: hasRemote, legacy: legacy)
-
-            // 应用合并结果（远端较新的歌词/偏移/删除落回本机；性能：只按需刷新）。
-            applyMergedSyncResult(result)
 
             if result.needsUpload {
                 // 上传前重新读最新（与 PC #uploadItems 对拍、不改 schema）：
                 // 首轮 list/download 到真正上传之间可能有其它设备写了新名单；直接用第一次读到的
                 // 旧 remote extras 上传会覆盖别人新改的歌词 / 偏移 / 收藏。这里重新列云盘、下载最新、
                 // 按 id 再合并本机 + 最新远端；latest 又变化就继续重试（最多 3 轮），稳定后才上传。
-                var mergedLatest: CloudFile? = latest
                 var attempts = 0
                 while result.needsUpload && attempts < 3 {
                     attempts += 1
+                    let preListStarted = Date()
                     let freshFiles = try await CloudClient.shared.listRootFilesAll()
                     if gen != syncGeneration || accountKey != accountAtStart { return }
+                    let preListMs = Int(Date().timeIntervalSince(preListStarted) * 1000)
                     let selection = latestSyncCandidate(freshFiles)
                     candidates = selection.candidates
                     latest = selection.latest
                     let freshLatest = selection.latest
                     let unchanged = freshLatest?.id == mergedLatest?.id
                         && freshLatest?.name == mergedLatest?.name
-                    if unchanged { break }
+                    if unchanged {
+                        DiagLog.log("sync", "pre-upload list unchanged list=\(preListMs)ms attempts=\(attempts)")
+                        break
+                    }
 
                     var freshRemote = SharedSyncFile()
                     var freshHasRemote = false
@@ -285,6 +334,7 @@ extension AppModel {
                     if let fl = freshLatest {
                         freshHasRemote = true
                         freshLegacy = SyncLogic.isLegacyFileName(fl.name)
+                        let freshDlStarted = Date()
                         let data = try await CloudClient.shared.downloadFileData(fileId: fl.id)
                         if gen != syncGeneration || accountKey != accountAtStart { return }
                         do {
@@ -292,7 +342,7 @@ extension AppModel {
                         } catch {
                             throw SyncError.invalidFile("云端名单解析失败：\(error.localizedDescription)")
                         }
-                        DiagLog.log("sync", "pre-upload re-read \(fl.name) fav=\(freshRemote.favorites.count) lyr=\(freshRemote.lyrics.count) off=\(freshRemote.lyricOffsets.count) del=\(freshRemote.deleted.count)")
+                        DiagLog.log("sync", "pre-upload re-read \(fl.name) fav=\(freshRemote.favorites.count) lyr=\(freshRemote.lyrics.count) off=\(freshRemote.lyricOffsets.count) del=\(freshRemote.deleted.count) downloaded=\(Int(Date().timeIntervalSince(freshDlStarted) * 1000))ms")
                     }
                     let latestLocalState = SyncLocalState(favorites: favorites,
                                                           favoriteRemoved: favoriteRemoved,
@@ -308,7 +358,20 @@ extension AppModel {
                 }
             }
 
-            if result.needsUpload {
+            if skippedUpToDate {
+                if let latest { persistedSync.lastFile = latest.name }
+                persistedSync.lastError = ""
+                persistedSync.syncedOnce = true
+                persistedSync.lastSyncAt = nowMillis()
+                if persistedSync.changedAt == startedChangedAt {
+                    persistedSync.dirty = false
+                } else {
+                    persistedSync.dirty = true
+                    syncAgain = true
+                }
+                StoreIO.save(persistedSync, to: AppPaths.sync)
+                DiagLog.log("sync", "no upload needed (up-to-date) fav=\(favorites.count) lyr=\(chosenLyrics.count) off=\(lyricOffsets.count) took=\(elapsedMs())ms")
+            } else if result.needsUpload {
                 let snapshotChangedAt = persistedSync.changedAt
                 persistedSync.dirty = true
                 StoreIO.save(persistedSync, to: AppPaths.sync)
@@ -324,19 +387,31 @@ extension AppModel {
                 encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
                 let data = try encoder.encode(uploadFile)
                 let name = SyncLogic.fileName()
+                let uploadStartedAt = Date()
                 try await CloudClient.shared.uploadRootFile(name: name, data: data)
                 if gen != syncGeneration || accountKey != accountAtStart { return }
+                let uploadMs = Int(Date().timeIntervalSince(uploadStartedAt) * 1000)
 
                 // 以“云盘里确实出现新名单”为成功判据。
-                let after = try await CloudClient.shared.listRootFilesAll()
+                // 2.3.8：after-list 与删除旧名单并发（之前是先等 after-list，再逐个串行 delete）。
+                let oldCandidates = candidates.filter { $0.name != name }
+                let afterStartedAt = Date()
+                async let afterTask = CloudClient.shared.listRootFilesAll()
+                let deleted = await withTaskGroup(of: (String, Bool).self) { group in
+                    for old in oldCandidates {
+                        group.addTask { (old.name, await CloudClient.shared.deleteRootFile(id: old.id)) }
+                    }
+                    var out: [(String, Bool)] = []
+                    for await pair in group { out.append(pair) }
+                    return out
+                }
+                let after = try await afterTask
+                let afterMs = Int(Date().timeIntervalSince(afterStartedAt) * 1000)
                 guard after.contains(where: { $0.name == name }) else {
                     throw CloudError.upload("上传后未在云盘根目录发现新名单")
                 }
                 didUpload = true
-                for old in candidates where old.name != name {
-                    let ok = await CloudClient.shared.deleteRootFile(id: old.id)
-                    DiagLog.log("sync", "delete old \(old.name) ok=\(ok)")
-                }
+                for (oldName, ok) in deleted { DiagLog.log("sync", "delete old \(oldName) ok=\(ok)") }
                 persistedSync.lastFile = name
                 persistedSync.lastError = ""
                 persistedSync.syncedOnce = true
@@ -348,13 +423,21 @@ extension AppModel {
                     syncAgain = true
                 }
                 StoreIO.save(persistedSync, to: AppPaths.sync)
-                DiagLog.log("sync", "upload ok name=\(name) fav=\(favorites.count) lyr=\(chosenLyrics.count) off=\(lyricOffsets.count) del=\(deletedEvents.count)")
+                DiagLog.log("sync", "upload ok name=\(name) fav=\(favorites.count) lyr=\(chosenLyrics.count) off=\(lyricOffsets.count) del=\(deletedEvents.count) upload=\(uploadMs)ms afterDelete=\(afterMs)ms took=\(elapsedMs())ms")
             } else {
                 // 不上传：只清理比 latest 旧的其他名单。
                 if let latest {
-                    for old in candidates where old.id != latest.id {
-                        let ok = await CloudClient.shared.deleteRootFile(id: old.id)
-                        DiagLog.log("sync", "delete stale \(old.name) ok=\(ok)")
+                    let stale = candidates.filter { $0.id != latest.id }
+                    if !stale.isEmpty {
+                        let deleted = await withTaskGroup(of: (String, Bool).self) { group in
+                            for old in stale {
+                                group.addTask { (old.name, await CloudClient.shared.deleteRootFile(id: old.id)) }
+                            }
+                            var out: [(String, Bool)] = []
+                            for await pair in group { out.append(pair) }
+                            return out
+                        }
+                        for (oldName, ok) in deleted { DiagLog.log("sync", "delete stale \(oldName) ok=\(ok)") }
                     }
                     persistedSync.lastFile = latest.name
                 }
@@ -369,7 +452,7 @@ extension AppModel {
                     syncAgain = true
                 }
                 StoreIO.save(persistedSync, to: AppPaths.sync)
-                DiagLog.log("sync", "no upload needed fav=\(favorites.count) lyr=\(chosenLyrics.count) off=\(lyricOffsets.count)")
+                DiagLog.log("sync", "no upload needed fav=\(favorites.count) lyr=\(chosenLyrics.count) off=\(lyricOffsets.count) took=\(elapsedMs())ms")
             }
             finishedOK = true
             syncRetryCount = 0
@@ -377,7 +460,7 @@ extension AppModel {
             if manual {
                 let fname = persistedSync.lastFile
                 let extra = fname.isEmpty ? "" : " · \(fname)"
-                showSyncToast("云端同步完成：\(favorites.count) 条收藏 · \(chosenLyrics.count) 条歌词\(extra)")
+                showSyncToast("云端同步完成：\(favorites.count) 条收藏 · \(chosenLyrics.count) 条歌词\(extra)\(skippedUpToDate ? " · 已是最新" : "")")
             } else if didUpload {
                 showSyncToast("收藏已同步到云盘（\(favorites.count) 条）")
             }
@@ -395,7 +478,7 @@ extension AppModel {
             persistedSync.lastError = message
             persistedSync.lastSyncAt = nowMillis()
             StoreIO.save(persistedSync, to: AppPaths.sync)
-            DiagLog.log("sync", "fail: \(message)")
+            DiagLog.log("sync", "fail: \(message) took=\(elapsedMs())ms")
             if manual {
                 showSyncToast("云端同步未完成：\(message)", isError: true)
             } else {
