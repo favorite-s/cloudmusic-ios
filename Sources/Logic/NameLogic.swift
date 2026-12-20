@@ -79,7 +79,8 @@ enum SongName {
         if let artist = song.artist, let title = song.title,
            !artist.isEmpty || !title.isEmpty {
             if !title.isEmpty {
-                return (artist.isEmpty ? "未知歌手" : artist, stripUploadTimestamp(title))
+                let cleaned = stripNumericIdSuffix(stripUploadTimestamp(title))
+                return (artist.isEmpty ? "未知歌手" : artist, cleaned)
             }
         }
         return split(song.name)
@@ -88,7 +89,7 @@ enum SongName {
     static func displayTitle(_ song: Song, organize: Bool) -> String {
         let pair = of(song, organize: organize)
         if pair.title.isEmpty { return song.name }
-        return organize ? stripUploadTimestamp(pair.title) : pair.title
+        return organize ? stripNumericIdSuffix(stripUploadTimestamp(pair.title)) : pair.title
     }
 
     static func displayArtist(_ song: Song, organize: Bool) -> String {
@@ -129,6 +130,21 @@ enum SongName {
         return result.isEmpty ? trimmed : result
     }
 
+    /// 纯数字歌名后跟 `_2` / `_3` 这种重复下载后缀：`dd-211988085_2.mp3` 的标题 `211988085_2`
+    /// → `211988085`。只在**前半段全是数字**时剥，避免动 `9277`（无后缀）、`9277☆…_3`、`Track_2`。
+    private static let numericIdSuffix = "^(\\d+)_(\\d{1,3})$"
+
+    static func stripNumericIdSuffix(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let last = trimmed.last, last.isNumber,
+              let re = try? NSRegularExpression(pattern: numericIdSuffix) else { return trimmed }
+        let ns = trimmed as NSString
+        let range = NSRange(location: 0, length: ns.length)
+        guard let m = re.firstMatch(in: trimmed, range: range), m.range(at: 1).location != NSNotFound else { return trimmed }
+        let base = ns.substring(with: m.range(at: 1))
+        return base.isEmpty ? trimmed : base
+    }
+
     /// 合并同名歌曲时用的“基础歌名”：去掉末尾括号版本说明与 Live/DJ 等版本词。
     static func versionBase(_ title: String) -> String {
         var s = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -137,6 +153,7 @@ enum SongName {
         while !s.isEmpty && guardCount < 8 {
             let prev = s
             s = stripUploadTimestamp(s).trimmingCharacters(in: .whitespacesAndNewlines)
+            s = stripNumericIdSuffix(s).trimmingCharacters(in: .whitespacesAndNewlines)
             s = replacing(bracketSuffix, in: s, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
             s = replacing(versionSuffix, in: s, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
             guardCount += 1

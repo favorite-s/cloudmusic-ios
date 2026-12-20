@@ -121,6 +121,22 @@ final class NameLogicTests: XCTestCase {
         XCTAssertEqual(mergeOff.local.count, 1)
         // 自动整理关闭：按原始文件名保留 3 首，显示原始带时间戳标题
         XCTAssertEqual(SongName.displayTitle(songs[1], organize: false), "盗将行_20190730_220150")
+
+        // 纯数字歌名 + _N 重复下载后缀：只剥 _N，纯数字正常歌名 / 非纯数字基数不动。
+        XCTAssertEqual(SongName.stripNumericIdSuffix("211988085_2"), "211988085")
+        XCTAssertEqual(SongName.stripNumericIdSuffix("230435527_2"), "230435527")
+        XCTAssertEqual(SongName.stripNumericIdSuffix("9277"), "9277")
+        XCTAssertEqual(SongName.stripNumericIdSuffix("9277☆免费资源微信kisslixu_3"), "9277☆免费资源微信kisslixu_3")
+        XCTAssertEqual(SongName.stripNumericIdSuffix("Track_2"), "Track_2")
+        XCTAssertEqual(SongName.stripNumericIdSuffix("123abc_2"), "123abc_2")
+        XCTAssertEqual(SongName.versionBase("230435527_2"), "230435527")
+        let numeric = Song(id: "dd1", name: "dd-230435527_2.mp3", size: 2_400_000,
+                           artist: "dd", title: "230435527_2")
+        XCTAssertEqual(SongName.displayTitle(numeric, organize: true), "230435527")
+        XCTAssertEqual(SongName.displayTitle(numeric, organize: false), "230435527_2")
+        let pureNumber = Song(id: "9277", name: "北岛诗-9277.mp3", size: 2_900_000,
+                              artist: "北岛诗", title: "9277")
+        XCTAssertEqual(SongName.displayTitle(pureNumber, organize: true), "9277")
     }
 
     func testNonMusic() {
