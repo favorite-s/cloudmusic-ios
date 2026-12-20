@@ -126,6 +126,8 @@ final class AppModel: ObservableObject {
     /// 当前“在线试听”歌曲的直链 / 播放头（只在内存；不写云盘库 / 本地音乐 / 最近播放）。
     var onlineStreamURLs: [String: URL] = [:]
     var onlineStreamHeaders: [String: [String: String]] = [:]
+    /// DebugServer 的 LX 搜索 / 试听联动缓存（仅内存，便于 Actions 实测）。
+    var onlineDebugTracks: [OnlineSearchTrack] = []
 
     // MARK: Internal runtime state
     var didBootstrap = false

@@ -100,7 +100,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p lx-probe-out
-          swiftc -O \
+          swiftc -O -parse-as-library \
             -o lx-probe-out/lx-probe \
             Sources/OnlineSources.swift Sources/OnlineLxRuntime.swift Sources/Storage.swift Sources/Models.swift \
             Tools/lx-probe/main.swift 2>&1 | tee lx-probe-out/compile.log
@@ -109,7 +109,10 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          ./lx-probe-out/lx-probe Sources/Resources/lx-sources-seed.json lx-probe-out/report.json 2>&1 | tee lx-probe-out/run.log || true
+          set +e
+          ./lx-probe-out/lx-probe Sources/Resources/lx-sources-seed.json lx-probe-out/report.json 2>&1 | tee lx-probe-out/run.log
+          echo "probe exit: ${PIPESTATUS[0]}"
+          ls -la lx-probe-out
 
       - name: Show report summary
         if: always()

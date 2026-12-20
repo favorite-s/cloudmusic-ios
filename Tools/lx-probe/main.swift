@@ -101,8 +101,10 @@ func runProbe() async {
     print("REPORT written: \(outPath)")
 }
 
-Task.detached {
-    await runProbe()
-    exit(0)
+@main
+struct LxProbeMain {
+    static func main() async {
+        await runProbe()
+        exit(0)
+    }
 }
-dispatchMain()

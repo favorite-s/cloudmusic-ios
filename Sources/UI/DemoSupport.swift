@@ -328,6 +328,12 @@ extension AppModel {
         case "deleted":
             page = .deleted
             rebuildDisplay()
+        case "onlinesearch":
+            // 2.3.0：LX 在线搜索 sheet（空状态；真实网络搜索通过 /action/lx-search 验证）。
+            onlineSheet = .search
+        case "onlinesources":
+            // 2.3.0：LX 用户源管理 sheet（17 个一次性导入的用户配置）。
+            onlineSheet = .sources
         case "settings":
             page = .settings
         case "drawer":

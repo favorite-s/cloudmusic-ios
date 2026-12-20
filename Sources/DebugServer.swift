@@ -296,13 +296,16 @@ final class DebugServer: ObservableObject {
             case "/session":
                 let session = await Self.sessionPayload()
                 return Self.jsonResponse(session, pretty: true)
+            case "/online/sources":
+                return Self.jsonResponse(Self.onlineSourcesPayload(), pretty: true)
             case "/screenshot.png", "/screenshot":
                 if let png = Self.captureScreenshotPNG() {
                     return HTTPResponse(status: 200, contentType: "image/png", body: png)
                 }
                 return Self.jsonError(500, "截图失败：当前没有可用的前台窗口")
             case "/action/scan", "/action/sync", "/action/play", "/action/pause", "/action/resume",
-                 "/action/toggle", "/action/next", "/action/prev", "/action/seek":
+                 "/action/toggle", "/action/next", "/action/prev", "/action/seek",
+                 "/action/lx-test", "/action/lx-search", "/action/lx-play":
                 return Self.jsonError(405, "这是动作接口，请使用 POST", hint: "curl -X POST http://<手机IP>:8899\(path)")
             default:
                 return Self.jsonError(404, "未知路径：\(path)", hint: "GET / 查看可用接口")
@@ -343,6 +346,12 @@ final class DebugServer: ObservableObject {
                 AppModel.shared.seek(to: s, resumeIfPaused: true)
                 DiagLog.log("debug", "action seek seconds=\(s)")
                 return Self.jsonResponse(["ok": true, "action": "seek", "seconds": s], pretty: true)
+            case "/action/lx-test":
+                return await actionLxTest()
+            case "/action/lx-search":
+                return await actionLxSearch(query)
+            case "/action/lx-play":
+                return await actionLxPlay(query)
             default:
                 return Self.jsonError(404, "未知动作：\(path)", hint: "GET / 查看可用接口")
             }
@@ -394,6 +403,88 @@ final class DebugServer: ObservableObject {
         DiagLog.log("debug", "action play id=\(id) title=\(m.displayTitle(song))")
         return Self.jsonResponse(["ok": true, "action": "play", "id": song.id,
                                   "title": m.displayTitle(song), "artist": m.displayArtist(song)], pretty: true)
+    }
+
+    // MARK: - LX online sources (debug / Actions test only)
+
+    private static func onlineSourcesPayload() -> [String: Any] {
+        let m = AppModel.shared
+        let list: [[String: Any]] = m.onlineSources.sources.map { s in
+            ["id": s.id, "name": s.name, "type": s.type, "baseUrl": s.baseUrl, "enabled": s.enabled]
+        }
+        return [
+            "enabled": m.onlineSources.enabled,
+            "quality": m.onlineSources.quality,
+            "count": list.count,
+            "enabledCount": m.onlineSources.enabledCount,
+            "defaultsAreEmpty": OnlineSourcesConfig.empty.sources.isEmpty,
+            "seedSourceCount": OnlineSourcesStore.loadSeedSources().count,
+            "hasIkun": list.contains(where: { ($0["id"] as? String) == "lx-ikun" }),
+            "hasSixyin": list.contains(where: { ($0["id"] as? String) == "lx-sixyin" }),
+            "sources": list,
+            "summary": m.onlineEnabledSummary
+        ]
+    }
+
+    @MainActor
+    private func actionLxTest() async -> HTTPResponse {
+        let started = Date()
+        let results = await AppModel.shared.testAllOnlineSources()
+        let passed = results.filter { $0.ok }.count
+        let arr: [[String: Any]] = results.map {
+            ["id": $0.id, "name": $0.name, "ok": $0.ok, "message": $0.message, "ms": $0.ms]
+        }
+        return Self.jsonResponse([
+            "ok": passed == results.count && !results.isEmpty,
+            "total": results.count, "passed": passed,
+            "ms": Int(Date().timeIntervalSince(started) * 1000),
+            "results": arr
+        ], pretty: true)
+    }
+
+    @MainActor
+    private func actionLxSearch(_ query: [String: String]) async -> HTTPResponse {
+        guard let q = query["q"]?.trimmingCharacters(in: .whitespacesAndNewlines), !q.isEmpty else {
+            return Self.jsonError(400, "缺少 q", hint: "POST /action/lx-search?q=晴天")
+        }
+        let started = Date()
+        let outcome = await AppModel.shared.searchOnline(q)
+        AppModel.shared.onlineDebugTracks = outcome.tracks
+        let sample: [[String: Any]] = outcome.tracks.prefix(12).map {
+            ["key": $0.key, "platform": $0.platform, "name": $0.name, "artist": $0.artist,
+             "sourceLabel": $0.sourceLabel, "quality": $0.qualitySummary]
+        }
+        DiagLog.log("online", "debug search q=\(q) tracks=\(outcome.tracks.count) errors=\(outcome.errors.count)")
+        return Self.jsonResponse([
+            "ok": !outcome.tracks.isEmpty,
+            "query": q, "count": outcome.tracks.count,
+            "ms": Int(Date().timeIntervalSince(started) * 1000),
+            "errors": outcome.errors, "sample": sample
+        ], pretty: true)
+    }
+
+    @MainActor
+    private func actionLxPlay(_ query: [String: String]) async -> HTTPResponse {
+        let m = AppModel.shared
+        let index = Int(query["index"] ?? "0") ?? 0
+        guard m.onlineDebugTracks.indices.contains(index) else {
+            return Self.jsonError(400, "没有可试听的 LX 搜索结果", hint: "先 POST /action/lx-search?q=晴天")
+        }
+        let track = m.onlineDebugTracks[index]
+        let started = Date()
+        do {
+            let resolved = try await m.resolveOnline(track)
+            m.playOnline(track: track, resolved: resolved)
+            return Self.jsonResponse([
+                "ok": true, "index": index, "key": track.key,
+                "platform": track.platform, "name": track.name, "artist": track.artist,
+                "quality": resolved.qualityLabel, "format": resolved.format,
+                "host": resolved.url.host ?? "",
+                "ms": Int(Date().timeIntervalSince(started) * 1000)
+            ], pretty: true)
+        } catch {
+            return Self.jsonError(502, "LX 试听失败：\(error.localizedDescription)")
+        }
     }
 
     // MARK: - Payloads

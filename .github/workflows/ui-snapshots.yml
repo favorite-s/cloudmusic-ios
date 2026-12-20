@@ -122,6 +122,51 @@ jobs:
           print('DEBUG_SMOKE_OK')
           PY
 
+          # 2.3.0 LX 在线源：17 个一次性用户配置 + 连接测试 + 搜索 + 试听（真实网络；失败不阻塞截图）。
+          echo "--- LX user sources / connection / search / audition ---"
+          curl -fsS --max-time 20 http://127.0.0.1:8899/online/sources -o screenshots/debug/online-sources.json
+          curl -sS --max-time 300 -X POST http://127.0.0.1:8899/action/lx-test -o screenshots/debug/lx-test.json || true
+          curl -sS --max-time 180 -X POST 'http://127.0.0.1:8899/action/lx-search?q=%E6%99%B4%E5%A4%A9' -o screenshots/debug/lx-search.json || true
+          curl -sS --max-time 200 -X POST 'http://127.0.0.1:8899/action/lx-play?index=0' -o screenshots/debug/lx-play.json || true
+          sleep 4
+          curl -sS --max-time 8 http://127.0.0.1:8899/status -o screenshots/debug/lx-status-after-play.json || true
+          curl -sS --max-time 8 http://127.0.0.1:8899/screenshot.png -o screenshots/debug/lx-playing.png || true
+          python3 - <<'PY'
+          import json, pathlib
+          base = pathlib.Path('screenshots/debug')
+          src = json.loads((base / 'online-sources.json').read_text())
+          ids = [s['id'] for s in src['sources']]
+          print('ONLINE_SOURCES count=', src['count'], 'enabled=', src['enabledCount'], 'defaultsEmpty=', src['defaultsAreEmpty'], 'seed=', src['seedSourceCount'])
+          print('ONLINE_IDS', ','.join(ids))
+          assert src['count'] == 17 and src['seedSourceCount'] == 17
+          assert src['defaultsAreEmpty'] is True
+          assert 'lx-ikun' not in ids and 'lx-sixyin' not in ids
+          assert all(s['type'] == 'lx' for s in src['sources'])
+          for name in ['lx-test', 'lx-search', 'lx-play']:
+              p = base / (name + '.json')
+              if not p.exists() or p.stat().st_size == 0:
+                  print(name, 'NO RESULT (network / upstream failure)')
+                  continue
+              try:
+                  d = json.loads(p.read_text())
+              except Exception:
+                  print(name, 'invalid JSON:', p.read_text()[:200])
+                  continue
+              if name == 'lx-test':
+                  print('LX_TEST', d.get('passed'), '/', d.get('total'), 'ms=', d.get('ms'))
+                  for r in d.get('results', []):
+                      if not r.get('ok'): print('  LX_TEST_FAIL', r.get('name'), r.get('message'))
+              elif name == 'lx-search':
+                  print('LX_SEARCH count=', d.get('count'), 'ms=', d.get('ms'), 'errors=', len(d.get('errors', [])))
+                  for t in d.get('sample', [])[:8]: print('  ', t.get('platform'), t.get('name'), '—', t.get('artist'), '|', t.get('sourceLabel'))
+              else:
+                  print('LX_PLAY', d.get('ok'), d.get('platform'), d.get('name'), d.get('quality'), d.get('format'), d.get('host'))
+          st = json.loads((base / 'lx-status-after-play.json').read_text()) if (base / 'lx-status-after-play.json').exists() else {}
+          cur = (st.get('playback') or {}).get('current') or {}
+          print('LX_STATUS current=', cur.get('id'), cur.get('title'), 'isPlaying=', (st.get('playback') or {}).get('isPlaying'))
+          print('LX_DEBUG_DONE')
+          PY
+
           # 登录页联网加载，给它更长的等待时间（仅验证排版与登录框适配）。
           xcrun simctl terminate "$SIM_UDID" "$APP" 2>/dev/null || true
           sleep 1
@@ -131,6 +176,10 @@ jobs:
           echo "shot 13-login done"
           # 2.2.0：退出/未登录时，欢迎页应出现「本地音乐 / 已下载（本机）」入口。
           shot 23-welcome-local -uiDemo -uiScreen welcomelocal
+          # 2.3.0：LX 在线音乐源设置卡片 / 用户源管理 sheet / 在线搜索 sheet（新增入口，不重排现有界面）。
+          shot 25-settings-online -uiDemo -uiScreen settings -uiSettingsAnchor online
+          shot 26-online-sources -uiDemo -uiScreen onlinesources
+          shot 27-online-search -uiDemo -uiScreen onlinesearch
           ls -lh screenshots
           echo "--- diag.log (login state) ---"
           DATA=$(xcrun simctl get_app_container "$SIM_UDID" "$APP" data || true)
