@@ -1,4 +1,5 @@
-[2026-12-20 05:33:47.755] [debug] server ready http://192.168.64.2:8899 port=8899
-[2026-12-20 05:34:00.890] [debug] server ready http://192.168.64.2:8899 port=8899
-[2026-12-20 05:34:15.559] [debug] server ready http://192.168.64.2:8899 port=8899
+[2026-12-20 06:07:48.718] [debug] server ready http://192.168.64.4:8899 port=8899
+[2026-12-20 06:08:06.880] [debug] server ready http://192.168.64.4:8899 port=8899
+[2026-12-20 06:08:57.209] [debug] server ready http://192.168.64.4:8899 port=8899
+[2026-12-20 06:09:17.771] [debug] server ready http://192.168.64.4:8899 port=8899
 

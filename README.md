@@ -1,4 +1,4 @@
-# 云盘音乐 · iOS 2.2.0
+# 云盘音乐 · iOS 2.2.1
 
 天翼云盘私人音乐播放器（iPhone / iOS 16+）。以 **手机版 9.17.0** 和 **电脑版 1.0.0** 的界面、功能、设置与同步标准为参考，重新写的原生 SwiftUI 版本；在 Windows 上通过 GitHub Actions 的 macOS 构建机产出**未签名 IPA**，用你自己的证书签名安装即可。
 
@@ -8,22 +8,32 @@
 
 | 文件 | 说明 |
 |---|---|
-| `dist/CloudMusic-2.2.0-unsigned.ipa` | **未签名 IPA**（签名用） |
-| `dist/CloudMusic-2.2.0-ipa.zip` | 同上（GitHub Actions Artifact 原包） |
+| `dist/CloudMusic-2.2.1-unsigned.ipa` | **未签名 IPA**（签名用） |
+| `dist/CloudMusic-2.2.1-ipa.zip` | 同上（GitHub Actions Artifact 原包） |
 | `README.md` | 本说明 |
 | `使用说明.md` | 面向使用的简短步骤（安装、登录、同步、设置） |
 | `docs/ONLINE-DEBUG.md` | **在线调试**：局域网 HTTP 接口、curl 示例、安全与排查 |
-| `docs/VERIFICATION-2.2.0.md` | **当前版验证**：本地音乐（下载 + 导入）/ 已下载 / 设备歌词 / 云盘库按账号 / 退出后本地入口 + 2.1.0 手势/扫光/排序 |
+| `docs/VERIFICATION-2.2.1.md` | **当前版验证**：手势按钮移除 / 碟片去卡顿 / 歌词滚动与点空白 / 底栏封面 / Android 式歌词搜索 / 自动同步取消修复 |
+| `docs/VERIFICATION-2.2.0.md` | 2.2.0 验证：本地音乐（下载 + 导入）/ 已下载 / 设备歌词 / 云盘库按账号 / 退出后本地入口 |
 | `docs/VERIFICATION-2.1.0.md` | 2.1.0 验证：操作手势 / 扫光 / 底栏 / 我喜欢的排序 + 构建与单测、对拍（已并入 2.2.0） |
 | `docs/VERIFICATION-2.0.2.md` | 上一版：真机在线调试发现 ATS 问题并修复的记录 |
-| `docs/` | 同步协议、功能对照、[2.0.1 验证记录](docs/VERIFICATION.md)、24 张界面截图 |
+| `docs/` | 同步协议、功能对照、[2.0.1 验证记录](docs/VERIFICATION.md)、25 张界面截图 |
 | `Sources/` | Swift 源码（SwiftUI + AVFoundation） |
 | `Tests/LogicTests.swift` | 命名整理 / LRC / 同步合并的纯逻辑单测 |
 | `.github/workflows/build.yml` | 云构建 + 单测 + 打包 IPA |
 
-历史提交：`v1.2` 是更早的云盘原型（只有扫描/播放/歌词雏形）；`v2.0.0` 为重写版；`v2.0.1` 增加「扫描边扫边出」与「局域网在线调试」；`v2.0.2` 修复 iOS ATS 配置导致的云同步 ATS 报错；`v2.1.0`（未单独发布，改动并入 2.2.0）对齐 Android 播放页手势 / 平滑扫光 / 底部播放条 / 「我喜欢的」按收藏时间排序（与 Android、PC 三方统一 id-first tie-break）；**`v2.2.0` 新增本地音乐（下载 + 导入 + 歌词）、已下载管理页、设备级歌词层、云盘库按账号、退出/换号后的本地入口**。
+历史提交：`v1.2` 是更早的云盘原型（只有扫描/播放/歌词雏形）；`v2.0.0` 为重写版；`v2.0.1` 增加「扫描边扫边出」与「局域网在线调试」；`v2.0.2` 修复 iOS ATS 配置导致的云同步 ATS 报错；`v2.1.0`（未单独发布，改动并入 2.2.0）对齐 Android 播放页手势 / 平滑扫光 / 底部播放条 / 「我喜欢的」按收藏时间排序（与 Android、PC 三方统一 id-first tie-break）；`v2.2.0` 新增本地音乐（下载 + 导入 + 歌词）、已下载管理页、设备级歌词层、云盘库按账号、退出/换号后的本地入口；**`v2.2.1` 修掉播放页/歌词页卡顿、歌词空白点回封面、歌词搜索改 Android 式大卡片实时高亮、自动同步「已取消」误报，底栏封面更大进度环更细**。
 
 > **2.0.2 修复重点**：iOS 10+ 的 ATS 规则里，只要 `NSAllowsArbitraryLoadsInWebContent` 等细分键存在，`NSAllowsArbitraryLoads` 就会被忽略 → `URLSession` 下载云盘同步名单里的 `http://` 直链时报 `The resource could not be loaded because the App Transport Security policy requires the use of a secure connection.`。2.0.2 去掉 `NSAllowsArbitraryLoadsInWebContent`，只保留 `NSAllowsArbitraryLoads: true`（登录页是 HTTPS，WKWebView 仍正常）。
+
+> **2.2.1 更新重点（流畅度 / 手势 / 歌词搜索 / 自动同步）**：
+> - **移除右上角「封面 / 歌词」按钮**：封面页轻点上半区或上滑进歌词；歌词页点空白（左右留白 / 上下空白）或顶部下滑回封面，点歌词文字跳句。点空白回封面修复：之前歌词行命中区覆盖整行宽度，点两侧留白被当成点歌词行；现在只有文字本身是跳句命中区，空白由背景点击回封面。
+> - **封面转动不卡**：只旋转封面图层（阴影 / 高光 / 圆环静止），去掉每帧动态 shadow / 离屏重算；`TimelineView` 60Hz 上限；播放页打开时底层列表 / 播放条不再留在视图树里跟着 0.1s progress 刷新；播放页过渡改纯透明度；迷你碟片暂停时不再 60Hz 空转。
+> - **歌词滚动不抖**：移除 ScrollView 上的渐变 mask（高开销离屏合成）；拖动歌词时暂停当前行扫光并跳过自动居中，松手恢复；扫光上限 60Hz；自动滚动不再和手势打架。
+> - **底栏封面**：迷你封面 42→48pt，外圈进度描边约 2.5→1.4pt；进度环更细。
+> - **歌词搜索（Android 式）**：歌曲 / 歌手两行输入；结果 1/N 大卡片左右滑；卡片内全部歌词，当前播放行实时高亮并自动居中（0.5s 刷新，与 Android 一致）；底部「使用 / 修改」+「没有满意的，我要求歌词」。已下载 / 本机导入歌曲同样走设备歌词层。
+> - **自动同步修正**：`markSyncDirtyAndSchedule` / `scheduleSync` 不再 cancel 正在运行的 `syncNow`（之前会把在途请求打断成 `URLError.cancelled` → 弹「自动同步未生效：已取消」→ 失败重试）；运行中只置 `syncAgain`，由 defer 统一排下一轮；手动同步运行中只排队不取消；URL 取消不算失败、不写 lastError、不弹错，只在仍有脏改动时走正常退避重试。
+> - 2.2.0 / 2.1.0 的全部功能保留。
 
 > **2.2.0 更新重点（账号 / 本地音乐 / 已下载 / 设备歌词）**：
 > - **导航与命名**：原「本地音乐」（云盘扫描库）改名「云盘音乐」并作为 tab 名；新增独立「本地音乐」页；抽屉固定顺序：**云盘音乐、我喜欢的、最近播放、本地音乐、已下载、已删除**。
@@ -36,7 +46,7 @@
 > - 2.1.0 的手势 / 平滑扫光 / 底栏 / 播放页下方 / id-first 收藏排序全部保留。
 
 > **2.1.0 更新重点**：
-> - **封面页 / 歌词页手势对齐 Android**：封面页整个上半区轻点或上滑 → 歌词页；歌词页点某句跳到该句、点空白处或顶部下滑 → 回封面页（从歌词中间下滑仍只滚动歌词）；右上角「歌词 / 封面」按钮保留。
+> - **封面页 / 歌词页手势对齐 Android**：封面页整个上半区轻点或上滑 → 歌词页；歌词页点某句跳到该句、点空白处或顶部下滑 → 回封面页（从歌词中间下滑仍只滚动歌词）；右上角「歌词 / 封面」按钮（2.2.1 起已按反馈移除）。
 > - **扫光平滑**：播放进度每 0.1s 一次，扫光用 `TimelineView(.animation)` 按帧外推（最多 0.85s），不再 4Hz 一跳；封面页两行歌词、歌词页当前行、底部播放条歌词都生效。封面碟片旋转也改为 60Hz。
 > - **底部播放条对齐 Android**：左侧旋转圆形封面 + 外圈进度描边（高亮为歌词颜色）；歌名 + 卡拉 OK 扫光歌词（无歌词回落「歌手 · 大小」）；上一首 / 播放 / 下一首改为 36 / 48 / 36 圆底按钮（播放为主题蓝）；去掉旧的顶部进度线。
 > - **播放页下方对齐 Android**：进度条 + 右侧「当前/总长」一行；偏移只保留「歌词 -0.5s」「歌词 +0.5s」两个胶囊（长按任一胶囊归零，替代原来的中间偏移数值）；「换歌词 / 下载」改为两个等宽纯文字按钮；颜色 6 点；控制行改为 36 / 48 / 72 / 48 / 36 圆底玻璃按钮。
@@ -61,7 +71,7 @@
 
 ## 界面预览
 
-截图来自 iOS 模拟器（`-uiDemo` 演示数据：封面为生成的抽象图，歌词为演示占位歌词，不代表真实曲库内容）。完整 24 张见 [`docs/screenshots/`](docs/screenshots/)。
+截图来自 iOS 模拟器（`-uiDemo` 演示数据：封面为生成的抽象图，歌词为演示占位歌词，不代表真实曲库内容）。完整 25 张见 [`docs/screenshots/`](docs/screenshots/)。
 
 | 主界面（深色） | 正在播放（封面页） |
 |---|---|
@@ -82,8 +92,10 @@
 | ![底栏](docs/screenshots/21-main-playing.jpg) | ![播放页](docs/screenshots/03-player.jpg) |
 | **2.2.0 · 本地音乐（下载 + 导入 + 歌词）** | **2.2.0 · 未登录 / 退出后的本地入口** |
 | ![本地音乐](docs/screenshots/22-local-music.jpg) | ![本地入口](docs/screenshots/23-welcome-local.jpg) |
+| **2.2.1 · 歌词搜索（Android 式卡片实时高亮）** | **2.2.1 · 播放页（右上按钮已移除，碟片只转封面层）** |
+| ![歌词搜索](docs/screenshots/24-lyric-search.jpg) | ![播放页](docs/screenshots/03-player.jpg) |
 
-更多：`00-welcome`、`06-settings-light`、`13-login`、`14-settings-library`、`15-settings-cache`、`16-settings-sync`、`17-settings-diagnostics`、`18-settings-about`、`19-scanning`（扫描边扫边出）、`20-settings-debug`（在线调试）、`21-main-playing`（我喜欢的 + 底部播放条）、`22-local-music`（本地音乐：已下载 + 本机导入 + 歌词）、`23-welcome-local`（退出后的本地入口）。
+更多：`00-welcome`、`06-settings-light`、`13-login`、`14-settings-library`、`15-settings-cache`、`16-settings-sync`、`17-settings-diagnostics`、`18-settings-about`、`19-scanning`（扫描边扫边出）、`20-settings-debug`（在线调试）、`21-main-playing`（我喜欢的 + 底部播放条）、`22-local-music`（本地音乐：已下载 + 本机导入 + 歌词）、`23-welcome-local`（退出后的本地入口）、`24-lyric-search`（Android 式歌词搜索大卡片实时高亮）。
 
 ## 环境与安装
 
@@ -223,6 +235,7 @@ App 只访问你自己的天翼云盘账号（登录、列目录、取直链、�
 ## 版本
 
 - **2.1.0 (30)** · 2026-12-20：对齐 Android 的封面/歌词页手势；帧级平滑扫光；底部播放条改为旋转碟片（外圈进度）+ 扫光歌词 + 圆底按钮；播放页下方改为 Android 布局（一行进度/时间、两个偏移胶囊、文字工具行、玻璃圆底控制行）；「我喜欢的」按收藏时间新→旧（三端统一 id-first tie-break）。
+- **2.2.1 (41)** · 2026-12-20：移除播放页右上角「封面 / 歌词」按钮（手势 + 点空白仍可切换）；歌词空白点击修复（行命中只覆盖文字）；封面碟片只旋转封面层 + 去掉每帧动态阴影 / 60Hz；歌词滚动去 mask、拖动暂停扫光与自动居中；播放页时底层列表 / 底栏不驻留；底栏迷你封面 42→48、进度描边变细；Android 式歌词搜索大卡片实时高亮；自动同步取消不再当失败（不再 cancel 在途 syncNow、不弹「已取消」）。
 - **2.2.0 (40)** · 2026-12-20：抽屉定序与改名（云盘音乐 / 我喜欢的 / 最近播放 / 本地音乐 / 已下载 / 已删除）；云盘曲库按账号存储 + 旧库安全迁移；新增本地音乐页（已下载 + 本机导入 + 设备歌词 / 同名 .lrc / 导入 / 编辑 / 搜索）；已下载降为设备级下载管理与文件；下载完成自动配歌词，设备歌词层 canonical 并镜像账号 chosen / offset；欢迎页退出/未登录本地入口；最近播放设备级解析。
 - **2.0.2 (22)** · 2026-12-20：修复 ATS 配置（去掉 `NSAllowsArbitraryLoadsInWebContent`，恢复 `NSAllowsArbitraryLoads`）→ 修复真机「自动同步未生效：…App Transport Security policy requires…」；在线调试服务在回前台 / 网络切换导致 `NWListener` DefunctConnection 时自动重建（最多 5 次）。
 - **2.0.1 (21)** · 2026-12-20：扫描边扫边出（逐文件夹增量刷新，失败恢复旧曲库）；新增局域网「在线调试」HTTP 服务（状态 / 实时歌单 / 日志 / 截图 / 扫描·同步·播放动作），设置里可开关。

@@ -1,5 +1,7 @@
-# 功能对照：手机版 9.17.0 / 电脑版 1.1.0 → iOS 2.2.0
+# 功能对照：手机版 9.17.0 / 电脑版 1.1.0 → iOS 2.2.1
 
+> **2.2.1 新增 / 修复**：移除播放页右上「封面 / 歌词」按钮；歌词空白点击回封面（行命中只覆盖文字）；封面碟片只转封面图层（阴影静止 / 60Hz）、歌词滚动去 mask / 拖动暂停扫光与自动居中、播放页时底层不驻留；底栏迷你封面 48 + 细进度描边；Android 式歌词搜索大卡片（1/N、实时高亮、自动居中、使用/修改/我要求歌词）；自动同步不再 cancel 在途 `syncNow`（不再误报「已取消」）。
+>
 > **2.2.0 新增**：本地音乐 = 云盘下载 + 本机导入 + 设备歌词；已下载 = 下载管理 / 文件（设备级）；云盘音乐 / 我喜欢的 / 已删除跟账号，已下载 / 本地音乐 / 设备歌词 / 最近播放跟设备；云盘库按账号存储；下载歌曲自动配歌词 + 设备层 canonical；退出 / 换号未登录本地入口。2.1.0 的封面/歌词页手势、帧级平滑扫光、底部播放条、播放页下方布局与 id-first 收藏排序都保留。下表主要为 2.0.1 功能对照，2.1.0 / 2.2.0 变更见文末。
 
 来源：`session-9568d98d-…`（手机版 9.9.x→9.17.0 迭代）、`session-c2123ab8-…`（电脑版）、
@@ -172,3 +174,22 @@
 - **最近播放**：`recentDisplaySongs(activeSongs:)` 解析顺序：当前云盘 active → 已下载 done → 本地导入；再按 name+size fallback；云盘项仍套 plan rep；解析不到过滤；`rebuildDisplay` `.recent` 使用它。`restorePlaybackIfNeeded` 也能恢复设备级下载 / 导入歌曲。
 - **其他**：`DeviceLyricsState` Codable 容错；`DebugServer /status` 增 `localSongs / localMediaCount / localOnlyMode / deviceLyricsChosen / deviceLyricsAuto / deviceLyricsOffsets / hasDeviceMedia`，`pageName` 加 `localMusic`；封面 `CoverStore` 增加 `local_covers` 设备副本（空账号也能缓存 / 读）；`onAppBecameActive` 本地音乐页刷新导入目录。
 - **验证**：35/35 单测；模拟器 24 屏（新增 `22-local-music`：下载 + 本机导入 + 歌词 badge + 底栏；`23-welcome-local`：退出后本地入口）；在线调试烟测版本 2.2.0。详见 `docs/VERIFICATION-2.2.0.md`。
+
+## 十二、iOS 2.2.1 更新（流畅度 / 手势 / 歌词搜索 / 自动同步）
+
+- **移除顶栏切换按钮**：`NowPlayingView.topBar` 去掉右上「封面 / 歌词」Capsule，仅保留左上退出与居中标题；封面页点上半区 / 上滑进歌词，歌词页点空白 / 顶部下滑回封面，点文字跳句（手势不变）。
+- **歌词点空白回封面**：根因是 `LyricRowView` 外层 `.frame(maxWidth:.infinity)` + `.contentShape(Rectangle())` 把整行宽度（含左右留白）都变成点句命中区。现在 Tap 手势只挂在文字 Group 上（contentShape 在 frame 之前），`LyricRowView` 增加 `onTap`；`lyricsScroll` 在 VStack 上加透明背景 `contentShape + onTapGesture(closeLyricsPage)`（并保留 ScrollView 的 onTapGesture），行外空白 / 两侧留白 / 上下空白都能回封面。
+- **封面旋转卡顿**：`SpinningDisc` 改 `TimelineView(.animation(minimumInterval: 1/60, paused: !isPlaying))` + `baseAngle / anchorDate`（暂停停在当前角，恢复续转）；只对封面 Image 做 `rotationEffect`，圆环 / 高光 / 模糊阴影全部静止（旧的 shadow+blur 随整个合成层每帧离屏重算）；外层动态 `.shadow` 移除；`angle(at:)` 纯函数，无 60Hz @State timer。
+- **歌词滚动抖动**：移除 ScrollView 的渐变 `.mask`（高开销离屏合成）；`NowPlayingView` 新增 `isUserScrolling`（由 lyricsPage 的 `simultaneousGesture` onChanged/onEnded 维护）→ 拖动时给当前行 `isPlaying=false` 暂停 60fps 扫光、`onChange(currentLine)` 跳过自动居中；松手恢复；`SmoothKaraokeText` 的 TimelineView 上限 60Hz（默认 ProMotion 可能 120Hz）；自动滚动保持 0.34s easeInOut，只在当前行变化时触发。
+- **底栏**：`MiniDiscCover` 42→48pt（`PlayerBar`），外圈进度描边 `max(1.4, side * 0.03)`（原 2.5）；暂停时 timer 不再写 `lastTick`（避免 60Hz 空转重绘）；`localCover` 设备副本逻辑不变。
+- **播放页不驻留底层**：`LoggedInRoot` / `LocalOnlyRoot` 在 `isPlayerPresented` 时不再把 `LibraryPage` / `PlayerBar` 留在视图树里（否则 0.1s progress、底栏扫光、迷你碟片、1137 首列表会一起刷新）；`NowPlayingView` 过渡从 scale+opacity 改为纯 `.opacity`；关闭后列表重建并 `locateCurrentIfPossible` 定位当前。
+- **歌词搜索（Android 式）**：`LyricSearchView` 重写：
+  - 顶部「歌曲」「歌手」两行输入 + 搜索；
+  - 结果 `TabView(.page)` 左右滑（1/N）；`LyricPreviewCard` 大卡片显示来源 / 标题 / 结尾时间 / 时长吻合或差值；卡片内 `TimelineView(.periodic 0.5s)` 用 `LyricsLogic.index` 高亮当前播放行并 `ScrollViewReader.scrollTo(center)`（未播放该歌则“仅预览”）；
+  - 底部「使用」「修改」（等宽大按钮）+「没有满意的，我要求歌词」；编辑器加 `onSaved`，保存后连同搜索页一起关闭；修改 / 要求歌词会优先带出设备层 chosen/auto → 账号 chosen → 缓存；
+  - 保留 `-uiLyricDemo` 固定演示结果 + `24-lyric-search` 截图；真实搜索仍 `LyricProviders.searchAll`，`searchSeq` 防竞态。
+- **自动同步**：
+  - 根因：`markSyncDirtyAndSchedule()` 无条件 `syncRetryTask?.cancel()`；`scheduleSync()` 无条件 `syncDebounceTask?.cancel()`。而 `syncNow` 正运行在 debounce/retry Task 里 → 同步进行中改收藏 / 歌词 / 偏移会把网络请求 cancel → `URLError.cancelled`（“已取消”）→ catch 写 lastError、弹「自动同步未生效：已取消」、scheduleSyncRetry。
+  - 修复：`scheduleSync` 先判 `syncIsRunning` → 只置 `syncAgain` 并 return（不 cancel 任何任务）；`markSyncDirtyAndSchedule` 仅 `!syncIsRunning` 时 cancel retry；`requestManualSync` 先判 running（排队），否则再 cancel 挂起任务并手动执行；`syncNow` 手动分支仅在非 running 时清理；defer 统一 `syncAgain → scheduleSync(0.3)`。
+  - 新增 `isSyncCancellation`（CancellationError / URLError.cancelled / NSURLErrorCancelled / 文案含 cancelled）；catch 中取消类不写 lastError、不弹错、不刷普通错误 Toast；仅在脏改动时走既有 15/45/120s 退避重试。
+- **演示 / 验证**：`DemoSupport` 增 `lyricsearch` + `lyricSearchDemoResults`（3 张卡，时长 267/252/241，第一张 267 与目标吻合）；`ui-snapshots.yml` 新增 `24-lyric-search`（-uiLyricDemo -uiDebugServer）并断言 2.2.1；25 屏。详见 `docs/VERIFICATION-2.2.1.md`。
