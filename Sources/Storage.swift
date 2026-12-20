@@ -19,6 +19,8 @@ enum AppPaths {
     static let downloadPartsDir = root.appendingPathComponent("download_parts", isDirectory: true)
     static let downloadsDir = documents.appendingPathComponent("云盘音乐下载", isDirectory: true)
     static let diagnosticsDir = documents.appendingPathComponent("云盘音乐日志", isDirectory: true)
+    /// 本机原有 / 导入的音频（非云盘下载）；Files App 可见，设备级、不跟账号。
+    static let localMusicDir = documents.appendingPathComponent("本地音乐", isDirectory: true)
     /// 设备级封面副本（下载 / 本地音乐用，换号 / 退出后仍可显示）。
     static let localCoversDir = root.appendingPathComponent("local_covers", isDirectory: true)
 
@@ -40,7 +42,7 @@ enum AppPaths {
 
     static func ensureDirectories() {
         for dir in [root, logsDir, accountsDir, downloadPartsDir, downloadsDir, diagnosticsDir,
-                    localCoversDir] {
+                    localMusicDir, localCoversDir] {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
     }

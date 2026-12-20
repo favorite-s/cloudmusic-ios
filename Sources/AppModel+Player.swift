@@ -554,10 +554,12 @@ extension AppModel {
         if let id = snap.songId {
             if let hit = songs.first(where: { $0.id == id }) { found = hit }
             else if let hit = downloadedDoneSongs().first(where: { $0.id == id }) { found = hit }
+            else if let hit = localSongs.first(where: { $0.id == id }) { found = hit }
         }
         if found == nil, let name = snap.songName {
             found = songs.first(where: { $0.name == name })
                 ?? downloadedDoneSongs().first(where: { $0.name == name })
+                ?? localSongs.first(where: { $0.name == name })
         }
         guard let song = found else { return }
         // 只有仍属于当前云盘库的歌曲才检查「已删除」；下载 / 本地导入仍可恢复 / 播放。
@@ -578,6 +580,9 @@ extension AppModel {
         if plan.local.contains(where: { $0.id == song.id }) {
             queue = plan.local
             queueIndex = plan.local.firstIndex(where: { $0.id == song.id }) ?? 0
+        } else if localSongs.contains(where: { $0.id == song.id }) {
+            queue = localSongs
+            queueIndex = localSongs.firstIndex(where: { $0.id == song.id }) ?? 0
         } else if downloads.contains(where: { $0.songId == song.id && $0.state == .done }) {
             let done = downloadedDoneSongs()
             queue = done

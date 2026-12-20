@@ -250,19 +250,36 @@ extension AppModel {
             page = .downloaded
             rebuildDisplay()
         case "localmusic":
-            // 本地音乐 = 下载歌曲 + 歌词（设备级）；「已下载」= 下载管理 / 文件。
+            // 本地音乐 = 云盘下载 + 本机导入 + 设备歌词（设备级）；「已下载」= 下载管理 / 文件。
             let ts = nowMillis()
             for idx in DemoSupport.downloadIndexes {
                 let s = DemoSupport.songs[idx]
                 deviceLyrics.chosen[s.id] = LyricRecord(id: s.id, text: DemoSupport.lyricsText, updatedAt: ts)
                 writeLyricSidecar(for: s, text: DemoSupport.lyricsText)
             }
+            // 演示两条本机导入音频（Documents/本地音乐 + 设备歌词；一条已配词、一条待配词）。
+            let importedSeeds: [(name: String, bytes: Int)] = [
+                ("夏日晚风 - 本机导入.flac", 6_291_456),
+                ("周深 - 大鱼.mp3", 4_521_000)
+            ]
+            try? fm.createDirectory(at: AppPaths.localMusicDir, withIntermediateDirectories: true)
+            for seed in importedSeeds {
+                let url = AppPaths.localMusicDir.appendingPathComponent(seed.name)
+                if !fm.fileExists(atPath: url.path) {
+                    fm.createFile(atPath: url.path, contents: Data(count: seed.bytes))
+                }
+            }
+            refreshLocalMusic()
+            if let first = localSongs.first {
+                deviceLyrics.chosen[first.id] = LyricRecord(id: first.id, text: DemoSupport.lyricsText, updatedAt: ts)
+                writeLyricSidecar(for: first, text: DemoSupport.lyricsText)
+            }
             saveDeviceLyrics()
             page = .localMusic
             rebuildDisplay()
             let song = DemoSupport.songs[1]
             currentSong = song
-            queue = downloadedDoneSongs()
+            queue = downloadedDoneSongs() + localSongs
             queueIndex = queue.firstIndex(where: { $0.id == song.id }) ?? 0
             lyrics = LyricsLogic.parse(DemoSupport.lyricsText)
             duration = 267

@@ -95,7 +95,7 @@ struct WelcomeView: View {
                         HStack(spacing: 8) {
                             Image(systemName: "arrow.down.circle")
                                 .font(.system(size: 16, weight: .semibold))
-                            Text("本地音乐 / 已下载（本机 \(model.doneDownloadCount) 首）")
+                            Text("本地音乐 / 已下载（本机 \(model.localMediaCount) 首）")
                                 .font(.system(size: 15, weight: .semibold))
                         }
                         .foregroundStyle(C.text)

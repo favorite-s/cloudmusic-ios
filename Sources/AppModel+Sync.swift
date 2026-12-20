@@ -17,6 +17,8 @@ extension AppModel {
             DebugServer.shared.start()
         }
         if isDemo { refreshCacheStats(); return }
+        // 回到前台：用户在「文件」App 里往 Documents/本地音乐 放过音频时刷新本地音乐。
+        if page == .localMusic { refreshLocalMusic(); rebuildDisplay() }
         guard authState == .loggedIn else { return }
         refreshCacheStats()
         if needsForegroundSyncCheck(threshold: 60) {

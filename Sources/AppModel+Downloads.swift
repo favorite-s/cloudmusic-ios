@@ -33,9 +33,10 @@ extension AppModel {
         return nil
     }
 
-    /// 本地优先：手动下载 → 自动滚动缓存。
+    /// 本地优先：手动下载 → 本机导入的本地音乐 → 自动滚动缓存。
     func localAudioURL(for song: Song) -> URL? {
         if let d = downloadedAudioURL(for: song) { return d }
+        if let u = localMusicFiles[song.id], AppPaths.exists(u) { return u }
         return cachedAudioURL(for: song)
     }
 
@@ -72,6 +73,10 @@ extension AppModel {
     // MARK: - Manual downloads
 
     func handleDownloadButton(_ song: Song) {
+        if isLocalImportedSong(song) {
+            showToast("本机导入的歌曲已在「本地音乐」")
+            return
+        }
         if let rec = downloadRecord(for: song.id) {
             switch rec.state {
             case .done:

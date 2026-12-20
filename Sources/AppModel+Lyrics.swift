@@ -47,6 +47,7 @@ extension AppModel {
     /// 已下载 / 本地导入的歌词/偏移是设备层 canonical；登录时仅当该 id 仍在当前账号库或收藏里才镜像账号层并参与同步。
     func shouldMirrorDeviceLyric(_ song: Song) -> Bool {
         guard authState == .loggedIn else { return false }
+        guard !isLocalImportedSong(song) else { return false }  // 本机导入音频没有云盘 id：只走设备层
         if songs.contains(where: { $0.id == song.id }) { return true }
         if favorites.contains(where: { SyncLogic.favoriteMatched($0, song: song) }) { return true }
         return false

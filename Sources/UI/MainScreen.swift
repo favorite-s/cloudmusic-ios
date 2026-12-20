@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: - Logged-in root
 
@@ -81,6 +82,7 @@ struct LibraryPage: View {
     @Namespace private var tabNS
     @State private var pendingDelete: Song?
     @State private var showSort = false
+    @State private var showImporter = false
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -117,6 +119,15 @@ struct LibraryPage: View {
             Button("取消", role: .cancel) { pendingDelete = nil }
         } message: { song in
             Text("《\(model.displayTitle(song))》会从曲库隐藏并删除本机缓存；可在「已删除」里恢复。")
+        }
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: importTypes,
+                      allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls):
+                if !urls.isEmpty { model.importLocalMusic(from: urls) }
+            case .failure(let error):
+                model.showToast("导入失败：\(error.localizedDescription)", isError: true)
+            }
         }
     }
 
@@ -167,18 +178,7 @@ struct LibraryPage: View {
                     Haptic.tap()
                     showSort = true
                 }
-                Button {
-                    Haptic.tap()
-                    model.selectPage(.downloaded)
-                } label: {
-                    Text("下载管理")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(C.accent)
-                        .padding(.horizontal, 11)
-                        .frame(height: 36)
-                        .background(C.accent.opacity(0.13), in: Capsule(style: .continuous))
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.95))
+                importButton
             }
         }
         .padding(.horizontal, 16)
@@ -191,6 +191,37 @@ struct LibraryPage: View {
             Button("按文件大小") { model.setSortMode(3) }
             Button("取消", role: .cancel) {}
         }
+    }
+
+    private var importButton: some View {
+        Button {
+            Haptic.tap()
+            showImporter = true
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "square.and.arrow.down")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("导入")
+                    .font(.system(size: 13.5, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(
+                LinearGradient(colors: [C.accent, C.accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: Capsule(style: .continuous)
+            )
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.95))
+        .accessibilityLabel("导入本机音频")
+    }
+
+    private var importTypes: [UTType] {
+        var types: [UTType] = [.audio]
+        for ext in AudioSupport.extensions {
+            if let t = UTType(filenameExtension: ext), !types.contains(t) { types.append(t) }
+        }
+        return types
     }
 
     private var scanButton: some View {
@@ -381,6 +412,24 @@ struct LibraryPage: View {
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.95))
                 .disabled(model.syncInProgress)
+            } else if model.page == .localMusic, !model.isScanning {
+                Button {
+                    Haptic.tap()
+                    model.selectPage(.downloaded)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.down.to.line")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text("下载管理")
+                            .font(.system(size: 11.5, weight: .semibold))
+                    }
+                    .foregroundStyle(C.accent)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(C.surface2.opacity(0.86), in: Capsule(style: .continuous))
+                    .overlay(Capsule(style: .continuous).stroke(C.border.opacity(0.55), lineWidth: 0.6))
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.95))
             }
         }
         .padding(.horizontal, 20)
@@ -468,7 +517,7 @@ struct LibraryPage: View {
                     .font(.system(size: 11))
                     .foregroundStyle(C.dim.opacity(0.8))
             } else if model.searchText.isEmpty, model.page == .localMusic {
-                Text("轻点播放 · 长按换歌词 / 编辑 / 删除下载文件")
+                Text("轻点播放 · 长按换歌词 / 编辑 / 移除本机文件")
                     .font(.system(size: 11))
                     .foregroundStyle(C.dim.opacity(0.8))
             } else if model.searchText.isEmpty, model.page == .downloaded {
@@ -515,7 +564,7 @@ struct LibraryPage: View {
                                message: "播放过的歌曲会按最近播放时间出现在这里，最多保留 200 首。")
             case .localMusic:
                 EmptyStateView(icon: "arrow.down.circle", title: "还没有本地音乐",
-                               message: "在云盘音乐里点「↓」下载歌曲；下载完成会自动保存本机歌词，并出现在这里。",
+                               message: "在云盘音乐里点「↓」下载歌曲，或点右上角「导入」把本机音频加进来；下载 / 导入的歌曲和本机歌词都会出现在这里。",
                                actionTitle: model.isLocalOnlyMode ? nil : "去云盘音乐",
                                action: model.isLocalOnlyMode ? nil : { model.selectPage(.library, tab: .local) })
             case .downloaded:
@@ -593,7 +642,7 @@ struct SongRow: View {
                                     .font(.system(size: 10, weight: .bold))
                                     .foregroundStyle(C.accent)
                             }
-                            Text("\(model.displayArtist(song)) · \(Format.size(song.size))")
+                            Text("\(model.displayArtist(song)) · \(Format.size(song.size))\(localSourceSuffix)")
                                 .font(.system(size: 12))
                                 .foregroundStyle(C.sub)
                                 .lineLimit(1)
@@ -633,10 +682,14 @@ struct SongRow: View {
                 Label(hasDeviceLyric ? "换歌词 / 编辑歌词" : "配歌词", systemImage: "text.quote")
             }
             Button(role: .destructive) {
-                model.removeDownload(for: song, deleteFile: true)
-                model.showToast("已从本机移除")
+                if model.isLocalImportedSong(song) {
+                    model.deleteLocalSong(song)
+                } else {
+                    model.removeDownload(for: song, deleteFile: true)
+                    model.showToast("已从本机移除")
+                }
             } label: {
-                Label("删除下载文件", systemImage: "trash")
+                Label(model.isLocalImportedSong(song) ? "删除本机导入文件" : "删除下载文件", systemImage: "trash")
             }
         } else {
             Button {
@@ -669,6 +722,11 @@ struct SongRow: View {
 
     private var hasDeviceLyric: Bool {
         model.deviceLyrics.chosen[song.id] != nil || model.deviceLyrics.auto[song.id] != nil
+    }
+
+    private var localSourceSuffix: String {
+        guard page == .localMusic else { return "" }
+        return model.isLocalImportedSong(song) ? " · 本机导入" : " · 已下载"
     }
 
     /// 本地音乐（下载歌曲 + 歌词）行尾：显示是否有设备歌词，点按可换歌词 / 配歌词。

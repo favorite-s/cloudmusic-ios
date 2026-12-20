@@ -185,6 +185,10 @@ extension AppModel {
     // MARK: - Favorites
 
     func toggleFavorite(_ song: Song) {
+        if isLocalImportedSong(song) {
+            showToast("本机导入的音频不参与云盘收藏")
+            return
+        }
         let matched = favorites.filter { SyncLogic.favoriteMatched($0, song: song) }
         let now = nowMillis()
         if !matched.isEmpty {

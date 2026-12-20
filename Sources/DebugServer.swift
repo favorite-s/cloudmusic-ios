@@ -503,6 +503,8 @@ final class DebugServer: ObservableObject {
             "recent": m.recent.count,
             "downloadsDone": m.doneDownloadCount,
             "downloadsActive": m.activeDownloadCount,
+            "localSongs": m.localSongs.count,
+            "localMediaCount": m.localMediaCount,
             "localOnlyMode": m.isLocalOnlyMode,
             "deviceLyricsChosen": m.deviceLyrics.chosen.count,
             "deviceLyricsAuto": m.deviceLyrics.auto.count,

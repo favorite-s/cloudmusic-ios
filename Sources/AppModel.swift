@@ -64,8 +64,10 @@ final class AppModel: ObservableObject {
     @Published var exportedFile: ExportedFile?
 
     // 设备级资料（不跟账号走；退出/换号仍保留）
+    @Published var localSongs: [Song] = []      // Documents/本地音乐 里的本机导入音频
     @Published var deviceLyrics = DeviceLyricsState()
     @Published var isLocalOnlyMode = false
+    var localMusicFiles: [String: URL] = [:]
 
     // MARK: Library
     @Published var songs: [Song] = []
@@ -173,6 +175,7 @@ final class AppModel: ObservableObject {
         // 云盘曲库现在按账号存（accounts/<key>/library.json），在 applyAccountIdentity 里加载。
         if let list = StoreIO.load([RecentItem].self, from: AppPaths.recent) { recent = list }
         if let dl = StoreIO.load(DeviceLyricsState.self, from: AppPaths.localLyrics) { deviceLyrics = dl }
+        refreshLocalMusic()
         if let list = StoreIO.load([DownloadRecord].self, from: AppPaths.downloads) {
             downloads = list.map { rec in
                 var r = rec
@@ -440,6 +443,7 @@ final class AppModel: ObservableObject {
     // MARK: - Navigation / UI helpers
 
     func selectPage(_ target: AppPage, tab: LibraryTab? = nil) {
+        if target == .localMusic { refreshLocalMusic() }
         if let tab { libraryTab = tab }
         if target == .library, let tab { libraryTab = tab }
         page = target
@@ -625,10 +629,12 @@ final class AppModel: ObservableObject {
             base = out
             subtitle = "最近播放 \(out.count) 首 · 最多保留 200 首"
         case .localMusic:
-            // 本地音乐 = 下载歌曲 + 歌词（设备级，不跟账号）；「已下载」= 下载管理 / 文件。
+            // 本地音乐 = 云盘下载 + 本机导入 + 设备歌词（设备级，不跟账号）；「已下载」= 下载管理 / 文件。
             let done = downloadedDoneSongs()
-            base = LibraryOrganizer.sortSongs(done, mode: settings.sortMode, organize: settings.autoOrganize)
-            subtitle = "本地音乐 \(done.count) 首 · 设备本机 · 下载的歌曲与歌词"
+            let imported = localSongs
+            let all = done + imported
+            base = LibraryOrganizer.sortSongs(all, mode: settings.sortMode, organize: settings.autoOrganize)
+            subtitle = "本地音乐 \(all.count) 首（已下载 \(done.count) · 本机导入 \(imported.count)）· 设备本机"
         case .downloaded:
             // 云盘手动下载（设备级）：不依赖当前账号云盘库；记录在、文件在就能看/播。
             let done = downloads.filter { $0.state == .done }.sorted { $0.updatedAt > $1.updatedAt }
