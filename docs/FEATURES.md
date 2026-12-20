@@ -1,5 +1,7 @@
-# 功能对照：手机版 9.17.0 / 电脑版 1.1.0 → iOS 2.2.3
+# 功能对照：手机版 9.17.0 / 电脑版 1.1.0 → iOS 2.2.4
 
+> **2.2.4 新增 / 修复**：同步上传前重读云盘最新名单并按 id 再合并（latest 变化重试 ≤3 轮、稳定才上传；重读后无需上传走 no-upload；期间本机改动保持 dirty / syncAgain）；远端较新歌词 / 偏移后立即 reload 当前歌（仅 offset 变化也强制刷新当前句 / 底栏 / 锁屏）；PC 同步基准定稿、schema 未变。
+>
 > **2.2.3 新增 / 修复**：云盘音乐 ↔ 我喜欢的左右滑切换（横向主导）；正在播放左缘右滑返回（歌词→封面→首页，同系统返回层级）；真机日志 + 全代码审查修设置 / 滚动卡顿（0.1→0.25s tick、progress 0.25/0.5/0.75s 按页降频、缓存统计后台枚举、设置页跳过 buildPlan + LazyVStack、同步无变化不 rebuild、暂停精确 currentTime、1s 落盘）；同步协议不变。
 >
 > **2.2.2 新增 / 修复**：歌词修改 / 歌词偏移严格 per-song（song id；不是全局；切歌独立加载、归零仅本歌；`lyrics[]` / `lyricOffsets[]` 逐 id + updatedAt 合并；`pos+offset`；±500ms、clamp ±30000ms；设备层仅当前云盘库含 id 时镜像账号层）；设置 → 云同步新增「同步提示弹窗」总开关（关闭全部同步 Toast；同步 / 重试 / 状态仍照常）；per-song 单测；`/status` 增 per-song 诊断字段。
@@ -243,3 +245,11 @@
   - 逐项审查并保留 2.2.1/2.2.2 的：封面只转图片 / 阴影静止 / 60Hz、歌词滚动去 mask + 拖时暂停扫光、播放页覆盖时底层列表 / 底栏不驻留、MiniDisc 暂停不写 state、`updateNowPlayingInfo` 仅换句刷新、锁屏当前歌词、async 扫描 / 下载 / 缓存。
   - 仍保留在主线程但很小：`trimAudioCache`（audio 数个文件）、`savePlaybackState`（~1s 一次）、播放页 0.25s 进度；`refreshLocalMusic` 仅本地音乐页 / 回前台。
 - 验证：日志无 FPS；通过真机日志事件时序 + 代码级热点修复；真机体感需装 2.2.3 确认。详见 `docs/VERIFICATION-2.2.3.md`。
+
+## 十五、iOS 2.2.4 更新（同步对拍收尾：上传前重读 + 当前歌词即时刷新）
+
+- 用户指定 **PC 会话为同步基准**；PC 121/121 单测 + 22 项安装版 A/B 探针；Android 待最终回执。iOS 2.2.4 按 PC 两点补齐，schema 未改。
+- **上传前重读最新**：`latestSyncCandidate(_:)` 统一选 latest；`applyMergedSyncResult(_:)` 首轮 / 重读共用；`syncNow` `needsUpload` 时上传前循环 ≤3 轮：重列根目录 → latest 的 id/name 与 mergedLatest 不同 → 下载最新 → 与当前本机 merge（含首轮结果 / 期间改动）→ apply → 再判 needsUpload；latest 稳定才上传。重读后无需上传走 no-upload；上传后删除旧名单用最后 fresh candidates；snapshotChangedAt 在循环后取，期间本机改动继续 dirty + syncAgain；日志 `pre-upload re-read`。不拿第一次旧 extras 覆盖别端新改动。
+- **远端较新歌词 / 偏移 → 当前即时刷新**：`applyMergedSyncResult` 的 `lyricsChanged || offsetsChanged` → `reloadCurrentLyricsFromStore()`；重写 reload：`lyricOffsetMs = offset(for: cur)`；设备歌只读 device 层；账号歌 chosen → 缓存；无论是否加载到新歌词都 `updateCurrentLine(force:true)` → 当前句 / `updateNowPlayingInfo` 锁屏第二行即时更新；不切歌。仅 offset 变化也覆盖。设备层不被账号层覆盖。
+- 不变确认：offset 读写全用 `lyrics.song.id` / `currentSong.id`；`local:` 不写共享；无 chosen 删除墓碑；tie=local；仅当前云盘库含 id 镜像；±500 / ±30000 / pos+offset / 归零写 0；无 schema 改动。
+- 验证：构建 #50596567031 success；36/36 单测；25 屏截图 run #50596740850（2.2.4，UI 与 2.2.3 相同）；烟测；真机双端并发测试待用户。详见 `docs/VERIFICATION-2.2.4.md`。
