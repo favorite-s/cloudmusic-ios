@@ -1,5 +1,7 @@
-# 功能对照：手机版 9.17.0 / 电脑版 1.1.0 → iOS 2.2.2
+# 功能对照：手机版 9.17.0 / 电脑版 1.1.0 → iOS 2.2.3
 
+> **2.2.3 新增 / 修复**：云盘音乐 ↔ 我喜欢的左右滑切换（横向主导）；正在播放左缘右滑返回（歌词→封面→首页，同系统返回层级）；真机日志 + 全代码审查修设置 / 滚动卡顿（0.1→0.25s tick、progress 0.25/0.5/0.75s 按页降频、缓存统计后台枚举、设置页跳过 buildPlan + LazyVStack、同步无变化不 rebuild、暂停精确 currentTime、1s 落盘）；同步协议不变。
+>
 > **2.2.2 新增 / 修复**：歌词修改 / 歌词偏移严格 per-song（song id；不是全局；切歌独立加载、归零仅本歌；`lyrics[]` / `lyricOffsets[]` 逐 id + updatedAt 合并；`pos+offset`；±500ms、clamp ±30000ms；设备层仅当前云盘库含 id 时镜像账号层）；设置 → 云同步新增「同步提示弹窗」总开关（关闭全部同步 Toast；同步 / 重试 / 状态仍照常）；per-song 单测；`/status` 增 per-song 诊断字段。
 >
 > **2.2.1 新增 / 修复**：移除播放页右上「封面 / 歌词」按钮；歌词空白点击回封面（行命中只覆盖文字）；封面碟片只转封面图层（阴影静止 / 60Hz）、歌词滚动去 mask / 拖动暂停扫光与自动居中、播放页时底层不驻留；底栏迷你封面 48 + 细进度描边；Android 式歌词搜索大卡片（1/N、实时高亮、自动居中、使用/修改/我要求歌词）；自动同步不再 cancel 在途 `syncNow`（不再误报「已取消」）。
@@ -224,3 +226,20 @@
 - 「当前歌曲已从其他设备删除」属于同步合并后的数据丢失警告，不是同步状态提示，保留（不在此开关内）。
 - 设置提示文字更新：「关闭后这些同步提示全部不弹。同步、失败重试与错误状态仍照常运行，设置页 / 在线调试仍可看同步状态。」
 - 文档：README / 使用说明 / FEATURES 同步更新。
+
+## 十四、iOS 2.2.3 更新（左右滑 / 左缘返回 / 设置与滚动卡顿）
+
+### 14.1 手势
+- `LibraryPage` `.simultaneousGesture(libraryTabSwipe)`：`DragGesture(minimumDistance:24, coordinateSpace:.global)`；`page == .library && !isLocalOnlyMode`；`abs(dx) > max(64, abs(dy)*1.5)`；local 左滑→favorites；favorites 右滑→local；Haptic + spring(0.32,0.86) `setLibraryTab`；上下滚仍归 ScrollView。
+- `NowPlayingView` 根 `.simultaneousGesture(DragGesture(minimumDistance:18, coordinateSpace:.global))`；`isEdgeBackSwipe`：`startLocation.x <= 36 && translation.width > 64 && abs(width) > abs(height)*1.4`；歌词页 → `closeLyricsPage()`（回封面）；封面页 → `dismissPlayer()`（回首页）。和各页已有上滑 / 下滑 / 点句 / 点空白手势条件互斥。
+
+### 14.2 性能（真机日志 + 全代码审查）
+- 现场（2.2.2 build 42，671 行、播放中）：`/status` 播放中；日志同时有 cache done 23.8/59.3MB + trim、2 分钟 sync（一次 remote 等待 14s 后 no upload needed）、14:43 网络失败重试成功；progress 10Hz 一直在跑。
+- 修复：
+  - `AppModel+Player` timeObserver 0.1→0.25s；`handleTick` 发布节流：`minInterval = isPlayerPresented ? 0 : (page == .settings ? 0.75 : 0.5)`；`lastProgressPublishAt` 记录；`playbackSaveCounter >= 4`（~1s）；`startPlayback` 清零节流；`pause()` 先读 `player.currentTime()` 写 progress/currentLine 再停，避免降频造成断点 / 锁屏歌词滞后。
+  - `rebuildDisplay`：`page == .settings` 直接清空 visible 并 return（不 buildPlan / 过滤 / 收藏排序）；离开设置时 `selectPage` 重建。`SettingsView` 卡片容器 `LazyVStack`。
+  - `refreshCacheStats`：`cacheStatsTask?.cancel()` → `Task.detached(priority:.utility)` 用 `AppPaths.fileStats(in:extensions:)` 枚举 meta(lrc)/cover(img)/audio/downloads；`Task.isCancelled` 可中断；`await MainActor.run` 且 `accountKey == key` 才写入；相同 stats 不重复赋值。新增 `AppPaths.fileStats`。
+  - `syncNow`：`displayChanged = favoritesChanged || removedChanged || deletedChanged`；仅它才 `rebuildDisplay()`；歌词 / 偏移变化只 `reloadCurrentLyricsFromStore()`；无变化不做事。
+  - 逐项审查并保留 2.2.1/2.2.2 的：封面只转图片 / 阴影静止 / 60Hz、歌词滚动去 mask + 拖时暂停扫光、播放页覆盖时底层列表 / 底栏不驻留、MiniDisc 暂停不写 state、`updateNowPlayingInfo` 仅换句刷新、锁屏当前歌词、async 扫描 / 下载 / 缓存。
+  - 仍保留在主线程但很小：`trimAudioCache`（audio 数个文件）、`savePlaybackState`（~1s 一次）、播放页 0.25s 进度；`refreshLocalMusic` 仅本地音乐页 / 回前台。
+- 验证：日志无 FPS；通过真机日志事件时序 + 代码级热点修复；真机体感需装 2.2.3 确认。详见 `docs/VERIFICATION-2.2.3.md`。
