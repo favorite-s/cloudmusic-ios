@@ -33,8 +33,8 @@ struct ExportedFile: Identifiable {
 final class AppModel: ObservableObject {
     static let shared = AppModel()
 
-    static let appVersion = "2.2.1"
-    static let appBuild = "41"
+    static let appVersion = "2.2.2"
+    static let appBuild = "42"
 
     // MARK: Auth
     @Published var authState: AuthState = .checking

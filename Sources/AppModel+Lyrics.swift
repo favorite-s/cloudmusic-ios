@@ -44,13 +44,14 @@ extension AppModel {
         return lyricOffsets[song.id]?.offset ?? 0
     }
 
-    /// 已下载 / 本地导入的歌词/偏移是设备层 canonical；登录时仅当该 id 仍在当前账号库或收藏里才镜像账号层并参与同步。
+    /// 设备层（已下载 / 本机导入）的歌词/偏移是 canonical：
+    /// 登录时**仅当当前账号云盘曲库仍包含这个 song id** 才镜像账号层并参与共享同步
+    /// （三端统一：Android 用 inCloudLibrary(sid)；PC 同口径；不按“收藏里有”镜像）。
+    /// 本机导入的 `local:` 没有云盘 id → 永不镜像 / 不同步。每个 id 的歌词 / 偏移只属于这首歌。
     func shouldMirrorDeviceLyric(_ song: Song) -> Bool {
         guard authState == .loggedIn else { return false }
-        guard !isLocalImportedSong(song) else { return false }  // 本机导入音频没有云盘 id：只走设备层
-        if songs.contains(where: { $0.id == song.id }) { return true }
-        if favorites.contains(where: { SyncLogic.favoriteMatched($0, song: song) }) { return true }
-        return false
+        guard !isLocalImportedSong(song) else { return false }
+        return songs.contains(where: { $0.id == song.id })
     }
 
     /// 首次把已下载歌曲纳入设备层时，把账号里已有的 chosen / 自动缓存 / offset 拷一份过来（只补空，不覆盖设备层）。

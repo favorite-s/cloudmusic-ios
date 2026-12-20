@@ -379,6 +379,31 @@ final class SyncLogicTests: XCTestCase {
         XCTAssertFalse(r.needsUpload)
     }
 
+    /// 歌词 / 偏移按 song id 各自合并：A 的更新 / 归零不能覆盖或清掉 B；无记录=默认（不删除）。
+    func testLyricsAndOffsetsArePerSongAndResetScoped() {
+        let local = SyncLocalState(
+            lyrics: [LyricRecord(id: "A", text: "[00:01.00]A-new", updatedAt: 3000)],
+            offsets: [OffsetRecord(id: "A", offset: 0, updatedAt: 3000),
+                      OffsetRecord(id: "B", offset: -500, updatedAt: 2000)]
+        )
+        let remote = SharedSyncFile(
+            lyrics: [LyricRecord(id: "A", text: "[00:01.00]A-old", updatedAt: 1000),
+                     LyricRecord(id: "B", text: "[00:02.00]B", updatedAt: 2000)],
+            offsets: [OffsetRecord(id: "A", offset: 500, updatedAt: 1000),
+                      OffsetRecord(id: "B", offset: -500, updatedAt: 2000)]
+        )
+        let r = SyncLogic.merge(local: local, remote: remote, hasRemote: true, legacy: false)
+        let lyrics = Dictionary(uniqueKeysWithValues: r.lyrics.map { ($0.id, $0) })
+        let offsets = Dictionary(uniqueKeysWithValues: r.offsets.map { ($0.id, $0) })
+        XCTAssertEqual(lyrics.count, 2)
+        XCTAssertEqual(lyrics["A"]?.text, "[00:01.00]A-new")
+        XCTAssertEqual(lyrics["B"]?.text, "[00:02.00]B")
+        XCTAssertEqual(offsets.count, 2)
+        XCTAssertEqual(offsets["A"]?.offset, 0)      // A 的归零（updatedAt 较新）赢过远端 +500
+        XCTAssertEqual(offsets["B"]?.offset, -500)   // B 保持自己的 -500，不受 A 归零影响
+        XCTAssertEqual(offsets["B"]?.updatedAt, 2000)
+    }
+
     func testSameTimestampDifferentLyricsCountsAsLocalNewer() {
         let local = SyncLocalState(lyrics: [LyricRecord(id: "A", text: "local", updatedAt: 1000)])
         let remote = SharedSyncFile(lyrics: [LyricRecord(id: "A", text: "remote", updatedAt: 1000)])

@@ -463,7 +463,12 @@ final class DebugServer: ObservableObject {
             "lyricsLoading": m.lyricsLoading,
             "lyricsMessage": m.lyricsMessage,
             "currentLine": m.currentLine,
-            "lyricOffsetMs": m.lyricOffsetMs
+            "lyricOffsetMs": m.lyricOffsetMs,
+            // 诊断：当前歌实际从存储读到的偏移（per-song，无记录=0）+ 账号 / 设备 offset 条数。
+            "lyricOffsetFromStore": m.currentSong.map { m.offset(for: $0) } ?? 0,
+            "lyricOffsets": m.lyricOffsets.count,
+            "chosenLyrics": m.chosenLyrics.count,
+            "deviceLyricOffsets": m.deviceLyrics.offsets.count
         ]
         let sync: [String: Any] = [
             "inProgress": m.syncInProgress,
