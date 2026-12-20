@@ -237,7 +237,7 @@ struct SettingsView: View {
                                     set: { model.settings.autoOrganize = $0; Haptic.tap() }))
             Divider().overlay(C.hairline)
             toggleRow("合并同名歌曲",
-                      hint: "开启：同名歌曲（不论大小，含 Live / 现场版 / 括号版本说明）合并为一首，优先保留已收藏的版本，否则保留体积最大的。关闭：不同大小的同名版本分别保留。默认关闭。",
+                      hint: "开启：同名歌曲（不论大小，含 Live / 现场版 / 括号版本说明）合并为一首，优先保留已收藏的版本，否则保留体积最大的。关闭：不同大小的同名版本分别保留。默认开启。",
                       isOn: Binding(get: { model.settings.mergeSameName },
                                     set: { model.settings.mergeSameName = $0; Haptic.tap() }))
             Divider().overlay(C.hairline)

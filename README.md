@@ -1,4 +1,4 @@
-# 云盘音乐 · iOS 2.3.6
+# 云盘音乐 · iOS 2.3.7
 
 天翼云盘私人音乐播放器（iPhone / iOS 16+）。以 **手机版 9.17.0** 和 **电脑版 1.0.0** 的界面、功能、设置与同步标准为参考，重新写的原生 SwiftUI 版本；在 Windows 上通过 GitHub Actions 的 macOS 构建机产出**未签名 IPA**，用你自己的证书签名安装即可。
 
@@ -28,6 +28,12 @@
 历史提交：`v1.2` 是更早的云盘原型（只有扫描/播放/歌词雏形）；`v2.0.0` 为重写版；`v2.0.1` 增加「扫描边扫边出」与「局域网在线调试」；`v2.0.2` 修复 iOS ATS 配置导致的云同步 ATS 报错；`v2.1.0`（未单独发布，改动并入 2.2.0）对齐 Android 播放页手势 / 平滑扫光 / 底部播放条 / 「我喜欢的」按收藏时间排序（与 Android、PC 三方统一 id-first tie-break）；`v2.2.0` 新增本地音乐（下载 + 导入 + 歌词）、已下载管理页、设备级歌词层、云盘库按账号、退出/换号后的本地入口；`v2.2.1` 修掉播放页/歌词页卡顿、歌词空白点回封面、歌词搜索改 Android 式大卡片实时高亮、自动同步「已取消」误报，底栏封面更大进度环更细；`v2.2.2` 明确歌词修改 / 偏移一律按歌（song id）存储与同步、三端统一口径；设备层镜像仅当当前云盘库含该 id；设置→云同步增「同步提示弹窗」总开关；`v2.2.3` 首页左右滑切「云盘音乐 / 我喜欢的」、正在播放左缘右滑返回；按真机日志 + 全代码审查修点设置 / 上下滑卡顿；**`v2.2.4` 上传前重读云盘最新名单并按 id 再合并（≤3 轮，latest 稳定才上传）、远端较新歌词 / 偏移合并后当前播放立即刷新；PC 为同步基准、三端同步口径定稿**。
 
 > **2.0.2 修复重点**：iOS 10+ 的 ATS 规则里，只要 `NSAllowsArbitraryLoadsInWebContent` 等细分键存在，`NSAllowsArbitraryLoads` 就会被忽略 → `URLSession` 下载云盘同步名单里的 `http://` 直链时报 `The resource could not be loaded because the App Transport Security policy requires the use of a secure connection.`。2.0.2 去掉 `NSAllowsArbitraryLoadsInWebContent`，只保留 `NSAllowsArbitraryLoads: true`（登录页是 HTTPS，WKWebView 仍正常）。
+
+> **2.3.7 更新重点（账号同步排除设备歌曲 / mergeSameName 默认 true；含 2.3.6 搜索输入与整理）**：
+> - **账号同步跟账号走，本地下载的除外**（PC 主持用户新口径）：已下载云盘歌 / 本机导入 / 在线试听的歌词、偏移、chosen **只走 deviceLyrics 设备层**；`shouldMirrorDeviceLyric` 恒 false；同步 local state 3 处用 `accountSyncLyrics/Offsets` 过滤设备 id；`applyMergedSyncResult` 过滤远端结果中的设备 id；`offset(for:)` 设备只读设备层；同步前 `migrateAllDownloadedLyricsToDeviceIfNeeded` 只补空迁移；收藏/删除仍属账号同步。
+> - **默认 `mergeSameName=true`**（三端统一；已有显式 false 保留，缺省字段 decode 也 true）。
+> - 含 2.3.6：`LibrarySearchBar` 局部 draft/focus + 160ms 防抖 + 搜索只过滤预建 base；`_YYYYMMDD[_HHMMSS]` 与纯数字 `_N` 后缀归自动整理（9277 不特判、不误杀；Android 9.19.11 / PC 已同口径）。
+> - 构建 #50626050789（45/45）；快照 #50626056928（27 屏）；详见 `docs/VERIFICATION-2.3.7.md`。
 
 > **2.3.6 更新重点（搜索输入不卡 / 上传时间戳与纯数字 _N 后缀整理）**：
 > - **搜索输入**：`LibrarySearchBar` 独立子视图（局部 draft + 局部 FocusState）；敲字/唤出键盘只重算 42pt 输入框，不重算 LibraryPage/双页 TabView；160ms 防抖；清空/回车即时；`searchText.didSet` 只过滤预建 base（不再 buildPlan/收藏匹配/整理）；外部清空同步。
@@ -120,7 +126,7 @@
 - **全新界面**：深色 / 浅色 / 跟随系统；抽屉式导航（云盘音乐 / 我喜欢的 / 最近播放 / 本地音乐 / 已下载 / 已删除 / 设置）；云盘音乐与喜欢双分段、搜索、排序、当前歌曲居中定位；正在播放页有「封面页」与「歌词页」两态，圆形唱片旋转、歌词卡拉 OK 扫光、六色色卡、心形弹跳动画。
 - **云盘曲库**：递归扫描根目录；分页 + 并发；`mp3 / flac / m4a / aac / wav / aif / aiff / alac / caf`，2–150MB；**扫描时边扫边出**——每读完一个文件夹就把已发现的歌实时放进列表，进度行显示「已发现 N 首 · M 个文件夹」；任一页失败自动恢复扫描前的旧曲库，不落盘；扫描进度、重试提示、详细日志。
 - **在线调试（2.0.1）**：设置 → 在线调试，局域网 HTTP `:8899`；读取 `/status`、`/songs`（实时曲库）、`/logs`、`/session`，`/screenshot.png` 看当前屏幕；`POST /action/scan|sync|play|pause|resume|toggle|next|prev|seek` 可远程触发。默认开启，可关闭；详见 [docs/ONLINE-DEBUG.md](docs/ONLINE-DEBUG.md)。
-- **自动整理 / 同名合并**：去掉 `[mqms2]`、`(1)` 等后缀；拆分歌手 / 歌名并纠正倒序；过滤课程、有声书等非音乐；同名且体积差 < 0.5MB 的重复版本自动合并；**「合并同名歌曲」默认关闭**（开 = 同名合并，收藏版本优先；关 = 不同大小分别显示）。排序：默认（扫描顺序）/ 按歌名 / 按歌手 / 按文件大小。
+- **自动整理 / 同名合并**：去掉 `[mqms2]`、`(1)` 等后缀；拆分歌手 / 歌名并纠正倒序；过滤课程、有声书等非音乐；同名且体积差 < 0.5MB 的重复版本自动合并；**「合并同名歌曲」默认开启**（开 = 同名合并，收藏版本优先；关 = 不同大小分别显示）。排序：默认（扫描顺序）/ 按歌名 / 按歌手 / 按文件大小。
 - **播放**：AVPlayer + 自建 `AVAssetResourceLoader`（带 Cookie / UA / Referer，Cookie 只发给 `*.cloud.189.cn`）；下载 / 缓存优先，其次直链（`getFileInfo → getFileDownloadUrl 兜底 → 302 → CDN`）；403 / 失败自动刷新直链重试最多 2 次；顺序 / 随机 / 单曲循环；暂停时上一首 / 下一首自动播放；暂停时拖动或点击进度条自动播放；后台音频、锁屏 / 耳机控制、MPNowPlaying 封面。
 - **播放记忆**：启动只恢复上次歌曲与断点（**不自动播放**）；关闭 / 断电重开继续；`最近播放` 最多 200 首并去重。
 - **歌词**：自动匹配（网易云 / LRCLIB / QQ音乐 / 酷狗，多来源池按歌曲时长挑最吻合的一版）；30 天缓存、按账号保存；已听过的/改过的歌词切歌即出；换歌词（多来源搜索 + 完整预览）、手动编辑 LRC；**歌词偏移 ±0.5s**；歌词颜色 6 色；主题切换不重载歌词；歌词页自动居中；点击歌词行跳转。
