@@ -82,8 +82,10 @@ jobs:
           shot 21-main-playing -uiDemo -uiScreen mainplaying -uiDebugServer
           # 2.2.0：本地音乐 = 下载歌曲 + 歌词（设备级）；这一屏留在前台做烟测。
           shot 22-local-music -uiDemo -uiScreen localmusic -uiDebugServer
+          # 2.2.1：Android 式歌词搜索大卡片（固定演示结果，实时高亮 / 自动滚到当前句）。
+          shot 24-lyric-search -uiDemo -uiScreen lyricsearch -uiLyricDemo -uiDebugServer
 
-          # 在线调试验证：App 还停在 22-local-music，从 runner 通过 127.0.0.1:8899 访问 App 内 HTTP 服务。
+          # 在线调试验证：App 还停在 24-lyric-search，从 runner 通过 127.0.0.1:8899 访问 App 内 HTTP 服务。
           echo "--- online debug HTTP smoke test ---"
           mkdir -p screenshots/debug
           READY=0
@@ -113,7 +115,7 @@ jobs:
           print('after play:', st2['playback']['current'], 'isPlaying=', st2['playback']['isPlaying'])
           png = (base / 'remote-screenshot.png').read_bytes()
           print('remote screenshot bytes:', len(png), 'png=', png[:1] == bytes([137]) and png[1:4] == b'PNG')
-          assert st['app'] == '云盘音乐' and st['version'] == '2.2.0' and st['debugServer']['isRunning']
+          assert st['app'] == '云盘音乐' and st['version'] == '2.2.1' and st['debugServer']['isRunning']
           assert songs['count'] > 0 and songs['songs'][0]['id'] == 'demo-01'
           assert play.get('ok') is True and st2['playback']['current'] is not None
           assert (base / 'remote-screenshot.png').stat().st_size > 10000
@@ -149,4 +151,3 @@ jobs:
           name: CloudMusic-ui-snapshot-logs
           path: /tmp/sim-build.log
           if-no-files-found: ignore
-

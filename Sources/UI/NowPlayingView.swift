@@ -5,6 +5,7 @@ import UIKit
 struct NowPlayingView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.colorScheme) private var scheme
+    @State private var isUserScrolling = false
 
     private var lyricColor: Color {
         LyricPalette.color(index: model.settings.lyricColorIndex, scheme: scheme)
@@ -51,25 +52,6 @@ struct NowPlayingView: View {
                     }
                 }
                 Spacer()
-                Button {
-                    Haptic.tap()
-                    withAnimation(.easeInOut(duration: 0.26)) {
-                        model.isLyricsPage.toggle()
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: model.isLyricsPage ? "photo" : "text.alignleft")
-                            .font(.system(size: 11.5, weight: .semibold))
-                        Text(model.isLyricsPage ? "封面" : "歌词")
-                            .font(.system(size: 12.5, weight: .semibold))
-                    }
-                    .foregroundStyle(C.text)
-                    .padding(.horizontal, 11)
-                    .frame(height: 36)
-                    .background(C.surface2.opacity(0.9), in: Capsule(style: .continuous))
-                    .overlay(Capsule(style: .continuous).stroke(C.border.opacity(0.8), lineWidth: 0.8))
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.95))
             }
             VStack(spacing: 2) {
                 Text("正在播放")
@@ -243,8 +225,12 @@ struct NowPlayingView: View {
         }
         // 对齐 Android：在歌词页顶部空白区域下滑回封面（从歌词行中间下滑仍只滚歌词，不会退出）。
         .simultaneousGesture(
-            DragGesture(minimumDistance: 24, coordinateSpace: .global)
+            DragGesture(minimumDistance: 12, coordinateSpace: .global)
+                .onChanged { _ in
+                    if !isUserScrolling { isUserScrolling = true }
+                }
                 .onEnded { value in
+                    isUserScrolling = false
                     if Self.isDownwardSwitch(startY: value.startLocation.y, value.translation) {
                         closeLyricsPage()
                     }
@@ -261,32 +247,30 @@ struct NowPlayingView: View {
                         Color.clear.frame(height: max(30, geo.size.height * 0.32))
                         ForEach(model.lyrics) { line in
                             LyricRowView(line: line, lines: model.lyrics, time: time,
-                                         duration: model.duration, isPlaying: model.isPlaying,
+                                         duration: model.duration,
+                                         isPlaying: model.isPlaying && !isUserScrolling,
                                          isCurrent: line.id == model.currentLine,
                                          isPast: model.currentLine >= 0 && line.id < model.currentLine,
-                                         activeColor: lyricColor)
+                                         activeColor: lyricColor,
+                                         onTap: {
+                                             Haptic.tap()
+                                             model.seek(to: max(0, line.time - offsetSeconds), resumeIfPaused: false)
+                                         })
                                 .id(line.id)
-                                // 行内高优先级 Tap：点歌词行 = 跳转到这句；不触发外层“点空白回封面”。
-                                .highPriorityGesture(
-                                    TapGesture().onEnded {
-                                        Haptic.tap()
-                                        model.seek(to: max(0, line.time - offsetSeconds), resumeIfPaused: false)
-                                    }
-                                )
                         }
                         Color.clear.frame(height: max(30, geo.size.height * 0.42))
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 6)
+                    // 对齐 Android：点到歌词行以外的空白（两侧留白 / 上下空白）回封面页。
+                    // 注意：行内 Tap 只覆盖文字本身（LyricRowView 内），不能覆盖整行宽度，
+                    // 否则左右留白也会被当成“点歌词行”，永远关不掉歌词页（用户真机反馈）。
+                    .background(
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { closeLyricsPage() }
+                    )
                 }
-                .mask(
-                    LinearGradient(stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .black, location: 0.10),
-                        .init(color: .black, location: 0.88),
-                        .init(color: .clear, location: 1)
-                    ], startPoint: .top, endPoint: .bottom)
-                )
                 // 对齐 Android：点歌词空白处（不是歌词行）回到封面页。
                 .onTapGesture { closeLyricsPage() }
                 .onAppear {
@@ -299,7 +283,7 @@ struct NowPlayingView: View {
                     }
                 }
                 .onChange(of: model.currentLine) { _ in
-                    scrollToCurrent(proxy, animated: true)
+                    if !isUserScrolling { scrollToCurrent(proxy, animated: true) }
                 }
                 .onChange(of: model.lyrics.count) { _ in
                     Task { @MainActor in
@@ -569,36 +553,43 @@ struct NowPlayingBackground: View {
 struct SpinningDisc: View {
     let image: UIImage?
     let isPlaying: Bool
-    @State private var angle: Double = 0
-    @State private var lastTick = Date()
-    private let timer = Timer.publish(every: 1.0 / 60.0, on: .main, in: .common).autoconnect()
+    @State private var baseAngle: Double = 0
+    @State private var anchorDate: Date = Date()
 
     var body: some View {
         GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
             ZStack {
+                // 阴影 / 高光 / 圆环都静止不动，只在封面图层上做旋转。
+                // 旧实现把带 shadow + blur 的整个合成层每帧旋转，会强制离屏重算，真机转得很卡。
                 Circle()
                     .fill(Color.black.opacity(0.4))
                     .blur(radius: 26)
                     .frame(width: side * 0.86, height: side * 0.86)
                     .offset(y: 16)
-                Group {
-                    if let image {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        LinearGradient(colors: [C.accent.opacity(0.88), C.purple.opacity(0.85)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing)
-                            .overlay(
-                                Image(systemName: "music.note")
-                                    .font(.system(size: side * 0.22, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.9))
-                            )
+
+                // TimelineView 按显示刷新率给角度；只重绘封面这一层（GPU 合成）。
+                TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isPlaying)) { context in
+                    Group {
+                        if let image {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            LinearGradient(colors: [C.accent.opacity(0.88), C.purple.opacity(0.85)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                                .overlay(
+                                    Image(systemName: "music.note")
+                                        .font(.system(size: side * 0.22, weight: .semibold))
+                                        .foregroundStyle(.white.opacity(0.9))
+                                )
+                        }
                     }
+                    .frame(width: side, height: side)
+                    .clipShape(Circle())
+                    .rotationEffect(.degrees(angle(at: context.date)))
+                    .frame(width: side, height: side)
                 }
-                .frame(width: side, height: side)
-                .clipShape(Circle())
 
                 Circle().strokeBorder(Color.white.opacity(0.13), lineWidth: 1)
                     .frame(width: side, height: side)
@@ -612,20 +603,32 @@ struct SpinningDisc: View {
                     .blendMode(.plusLighter)
                     .frame(width: side, height: side)
                     .clipShape(Circle())
+                    .allowsHitTesting(false)
             }
             .frame(width: side, height: side)
-            .rotationEffect(.degrees(angle))
             .shadow(color: .black.opacity(0.45), radius: 30, x: 0, y: 18)
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
-            .onReceive(timer) { now in
-                let dt = min(0.1, max(0, now.timeIntervalSince(lastTick)))
-                lastTick = now
-                if isPlaying {
-                    angle = (angle + dt * 18.0).truncatingRemainder(dividingBy: 360)
-                }
-            }
         }
         .aspectRatio(1, contentMode: .fit)
+        .onChange(of: isPlaying) { playing in
+            let now = Date()
+            if playing {
+                anchorDate = now
+            } else {
+                baseAngle = (baseAngle + max(0, now.timeIntervalSince(anchorDate)) * 18.0)
+                    .truncatingRemainder(dividingBy: 360)
+                anchorDate = now
+            }
+        }
+    }
+
+    /// 18°/s；暂停后停在当前角度，继续播放从该角度接着转。
+    private func angle(at date: Date) -> Double {
+        if isPlaying {
+            let elapsed = max(0, date.timeIntervalSince(anchorDate))
+            return (baseAngle + elapsed * 18.0).truncatingRemainder(dividingBy: 360)
+        }
+        return baseAngle
     }
 }
 
@@ -640,6 +643,7 @@ struct LyricRowView: View {
     let isCurrent: Bool
     let isPast: Bool
     let activeColor: Color
+    let onTap: () -> Void
 
     var body: some View {
         Group {
@@ -658,10 +662,12 @@ struct LyricRowView: View {
                     .minimumScaleFactor(0.85)
             }
         }
+        // 只有文字本身是「点歌词跳转」的命中区；整行空白（含左右留白）要让给背景的“点空白回封面”。
+        .contentShape(Rectangle())
+        .highPriorityGesture(TapGesture().onEnded { onTap() })
         .frame(maxWidth: .infinity)
         .multilineTextAlignment(.center)
         .padding(.vertical, 3)
-        .contentShape(Rectangle())
         .animation(.easeInOut(duration: 0.22), value: isCurrent)
     }
 }

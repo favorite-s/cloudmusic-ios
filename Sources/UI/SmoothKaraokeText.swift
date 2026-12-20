@@ -38,7 +38,8 @@ struct SmoothKaraokeText: View {
     }
 
     var body: some View {
-        TimelineView(.animation(paused: !isPlaying)) { context in
+        // 上限 60Hz（默认 .animation 在 ProMotion 上可能跑 120Hz，扫光/滚动时会白耗 GPU）。
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isPlaying)) { context in
             KaraokeText(text: text,
                         progress: sweep(at: context.date),
                         active: active,

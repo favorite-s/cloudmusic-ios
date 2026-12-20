@@ -100,6 +100,16 @@ enum DemoSupport {
         [0x4C1D95, 0x2E1065, 0xC4B5FD],
         [0x7C2D12, 0x431407, 0xFB923C]
     ]
+
+    /// 歌词搜索卡片预览截图用的固定结果（不联网、可重复）。
+    static let lyricSearchDemoResults: [LyricSearchResult] = [
+        LyricSearchResult(source: "LRCLIB", title: "摄影艺术", artist: "许嵩",
+                          lyric: lyricsText, endTime: 267, duration: 267),
+        LyricSearchResult(source: "网易云", title: "摄影艺术 (Live)", artist: "许嵩",
+                          lyric: lyricsText, endTime: 252, duration: 252),
+        LyricSearchResult(source: "QQ音乐", title: "摄影艺术", artist: "许嵩",
+                          lyric: lyricsText, endTime: 241, duration: 241)
+    ]
 }
 
 extension AppModel {
@@ -294,6 +304,27 @@ extension AppModel {
             isPlayerPresented = false
             isLyricsPage = false
             locateCurrentIfPossible()
+        case "lyricsearch":
+            // 2.2.1：Android 式歌词搜索大卡片（实时高亮当前播放行）——固定演示结果，不联网。
+            let song = DemoSupport.songs[0]
+            currentSong = song
+            queue = plan.local
+            queueIndex = queue.firstIndex(where: { $0.id == song.id }) ?? 0
+            lyrics = LyricsLogic.parse(DemoSupport.lyricsText)
+            duration = 267
+            progress = 78
+            lyricOffsetMs = 0
+            currentLine = -1
+            updateCurrentLine(force: true)
+            currentCover = CoverStore.shared.cached(song)
+            currentCoverTint = currentCover?.dominantTint ?? C.defaultTint
+            isPlaying = true
+            isPreparing = false
+            isPlayerPresented = false
+            isLyricsPage = false
+            lyricSearchSong = song
+            isShowingLyricSearch = true
+            locateCurrentIfPossible()
         case "deleted":
             page = .deleted
             rebuildDisplay()
@@ -398,4 +429,3 @@ extension AppModel {
 private extension DemoSupport {
     static let likes = Set(favoriteIndexes)
 }
-

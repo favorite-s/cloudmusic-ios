@@ -10,16 +10,20 @@ struct LoggedInRoot: View {
         ZStack {
             AppBackground()
             VStack(spacing: 0) {
-                if model.page == .settings {
-                    SettingsView()
-                } else {
-                    LibraryPage()
-                }
-                if model.currentSong != nil {
-                    PlayerBar()
-                        .padding(.horizontal, 12)
-                        .padding(.top, 2)
-                        .padding(.bottom, 2)
+                // 正在播放页覆盖全屏时，底层列表 / 播放条不再留在视图树里：
+                // 否则主列表、底栏扫光、迷你碟片会在背后跟着 0.1s 的 progress 一起刷新，造成掉帧。
+                if !model.isPlayerPresented {
+                    if model.page == .settings {
+                        SettingsView()
+                    } else {
+                        LibraryPage()
+                    }
+                    if model.currentSong != nil {
+                        PlayerBar()
+                            .padding(.horizontal, 12)
+                            .padding(.top, 2)
+                            .padding(.bottom, 2)
+                    }
                 }
             }
             .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -31,10 +35,7 @@ struct LoggedInRoot: View {
             }
             if model.isPlayerPresented {
                 NowPlayingView()
-                    .transition(.asymmetric(
-                        insertion: .opacity.combined(with: .scale(scale: 1.025, anchor: .center)),
-                        removal: .opacity
-                    ))
+                    .transition(.opacity)
                     .zIndex(6)
             }
         }
@@ -52,22 +53,21 @@ struct LocalOnlyRoot: View {
         ZStack {
             AppBackground()
             VStack(spacing: 0) {
-                LibraryPage()
-                if model.currentSong != nil {
-                    PlayerBar()
-                        .padding(.horizontal, 12)
-                        .padding(.top, 2)
-                        .padding(.bottom, 2)
+                if !model.isPlayerPresented {
+                    LibraryPage()
+                    if model.currentSong != nil {
+                        PlayerBar()
+                            .padding(.horizontal, 12)
+                            .padding(.top, 2)
+                            .padding(.bottom, 2)
+                    }
                 }
             }
             .ignoresSafeArea(.keyboard, edges: .bottom)
 
             if model.isPlayerPresented {
                 NowPlayingView()
-                    .transition(.asymmetric(
-                        insertion: .opacity.combined(with: .scale(scale: 1.025, anchor: .center)),
-                        removal: .opacity
-                    ))
+                    .transition(.opacity)
                     .zIndex(6)
             }
         }
@@ -909,7 +909,7 @@ struct PlayerBar: View {
                                   isPlaying: model.isPlaying,
                                   progress: model.progress, duration: model.duration,
                                   ringColor: lyricColor)
-                        .frame(width: 42, height: 42)
+                        .frame(width: 48, height: 48)
                         .contentShape(Circle())
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.94))
@@ -1041,7 +1041,8 @@ struct MiniDiscCover: View {
     var body: some View {
         GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
-            let stroke = max(2.5, side * 0.055)
+            // 用户反馈：底栏封面大一点点（42→48）、外圈进度描边细一点点（2.5→约 1.4）。
+            let stroke = max(1.4, side * 0.03)
             let outer = side / 2 - stroke / 2 - 1
             let disc = max(1, outer - stroke / 2 + 1)
             let frac = duration > 0 ? min(max(progress / duration, 0), 1) : 0
@@ -1078,11 +1079,12 @@ struct MiniDiscCover: View {
             .frame(width: side, height: side)
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
             .onReceive(timer) { now in
+                // 暂停时不要每帧写 lastTick（@State 变化会让整颗迷你碟片 60Hz 重绘）；
+                // 只在播放时推进角度；恢复播放时 dt 上限 0.1s，不会跳。
+                guard isPlaying else { return }
                 let dt = min(0.1, max(0, now.timeIntervalSince(lastTick)))
                 lastTick = now
-                if isPlaying {
-                    angle = (angle + dt * 24.0).truncatingRemainder(dividingBy: 360)
-                }
+                angle = (angle + dt * 24.0).truncatingRemainder(dividingBy: 360)
             }
         }
         .aspectRatio(1, contentMode: .fit)
