@@ -203,40 +203,36 @@ extension AppModel {
 
     /// 同步把远端较新的歌词/偏移合并回来后，只重读本地，不重新联网。
     /// 已下载 / 本地导入的歌曲读设备层（账号合并不能覆盖设备层）。
+    /// 远端较新写回账号层后立即调用：当前播放页 / 底栏 / 锁屏歌词 / 当前歌 offset 立刻刷新。
     func reloadCurrentLyricsFromStore() {
         guard let cur = currentSong else { return }
         lyricLoadGeneration &+= 1
-        if isDeviceOwnedSong(cur) {
-            lyricOffsetMs = offset(for: cur)
+        let device = isDeviceOwnedSong(cur)
+        lyricOffsetMs = offset(for: cur)
+        var loaded: [LyricLine]?
+        if device {
             if let chosen = deviceLyrics.chosen[cur.id], LyricsLogic.usable(chosen.text) {
-                lyrics = LyricsLogic.parse(chosen.text)
-                currentLine = -1
-                lyricsLoading = false
-                lyricsMessage = ""
-                updateCurrentLine(force: true)
+                loaded = LyricsLogic.parse(chosen.text)
             } else if let auto = deviceLyrics.auto[cur.id], LyricsLogic.usable(auto.text) {
-                lyrics = LyricsLogic.parse(auto.text)
-                currentLine = -1
-                lyricsLoading = false
-                lyricsMessage = ""
-                updateCurrentLine(force: true)
+                loaded = LyricsLogic.parse(auto.text)
             }
-            return
+        } else {
+            if let chosen = chosenLyrics[cur.id], LyricsLogic.usable(chosen.text) {
+                loaded = LyricsLogic.parse(chosen.text)
+            } else if let cached = readCachedLyric(cur.id), LyricsLogic.usable(cached) {
+                loaded = LyricsLogic.parse(cached)
+            }
         }
-        lyricOffsetMs = lyricOffsets[cur.id]?.offset ?? 0
-        if let chosen = chosenLyrics[cur.id], LyricsLogic.usable(chosen.text) {
-            lyrics = LyricsLogic.parse(chosen.text)
+        if let loaded {
+            lyrics = loaded
             currentLine = -1
             lyricsLoading = false
             lyricsMessage = ""
-            updateCurrentLine(force: true)
-        } else if let cached = readCachedLyric(cur.id), LyricsLogic.usable(cached) {
-            lyrics = LyricsLogic.parse(cached)
-            currentLine = -1
-            lyricsLoading = false
-            lyricsMessage = ""
-            updateCurrentLine(force: true)
         }
+        // 即使没有新的 chosen/缓存（例如远端只改了 offset），也立刻按新 offset 重算当前句，
+        // 并刷新锁屏 / 通知中心的当前歌词（updateCurrentLine → updateNowPlayingInfo）。
+        // 设备层歌曲在这里仍只读设备层（账号层不覆盖设备层）。
+        updateCurrentLine(force: true)
     }
 
     private func fetchAutoLyric(song: Song, gen: Int) {
