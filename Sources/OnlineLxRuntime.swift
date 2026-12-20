@@ -462,26 +462,32 @@ final class LxScriptInstance {
 
     private func bootOnQueue(_ cont: CheckedContinuation<Void, Error>, timeout: TimeInterval) {
         initCont = cont
+        lxLog("boot step ctx \(displayName)")
         let ctx = JSContext()!
         context = ctx
         ctx.exceptionHandler = { [weak self] _, exc in
             let m = exc?.toString() ?? "未知 JS 异常"
             lxLog("js exception source=\(self?.displayName ?? ""): \(m)")
         }
+        lxLog("boot step blocks \(displayName)")
         installHostBlocks()
 
+        lxLog("boot step shim \(displayName)")
         ctx.evaluateScript(Self.shimJS, withSourceURL: URL(string: "lx-shim.js"))
         if let exc = ctx.exception {
             failInit("LX 脚本环境初始化出错：\(exc.toString() ?? "JS 异常")")
             return
         }
+        lxLog("boot step meta \(displayName)")
         ctx.evaluateScript("globalThis.lx.currentScriptInfo = \(metaJSON);", withSourceURL: URL(string: "lx-meta.js"))
         if let exc = ctx.exception {
             failInit("LX 脚本环境初始化出错：\(exc.toString() ?? "JS 异常")")
             return
         }
 
+        lxLog("boot step script \(displayName) chars=\(rawScript.count)")
         ctx.evaluateScript(rawScript, withSourceURL: URL(string: "lx-source.js"))
+        lxLog("boot step script returned \(displayName) settled=\(initSettled)")
         if let exc = ctx.exception {
             if initSettled {
                 lxLog("js exception after inited source=\(displayName): \(exc.toString() ?? "")")
@@ -627,6 +633,7 @@ final class LxScriptInstance {
     }
 
     private func handleSetInited(_ payload: String) {
+        lxLog("host setInited \(displayName) bytes=\(payload.utf8.count) settled=\(initSettled)")
         if !initSettled {
             finishInit(payload)
         } else {
@@ -635,6 +642,7 @@ final class LxScriptInstance {
     }
 
     private func handleSetError(_ message: String) {
+        lxLog("host setError \(displayName): \(message)")
         if !initSettled {
             failInit("LX 脚本初始化失败：\(lxSafeErrorText(message))")
         } else {
