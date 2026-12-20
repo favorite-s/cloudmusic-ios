@@ -1,4 +1,6 @@
-# 功能对照：手机版 9.17.0 / 电脑版 1.0.0 → iOS 2.0.1
+# 功能对照：手机版 9.17.0 / 电脑版 1.0.0 → iOS 2.0.2
+
+> 2.0.2 只修 ATS 配置（同步用 URLSession 访问 http 直链被 iOS 拦截）与在线调试 NWListener 断线重建；界面与 2.0.1 相同，下表为 2.0.1 功能对照。
 
 来源：`session-9568d98d-…`（手机版 9.9.x→9.17.0 迭代）、`session-c2123ab8-…`（电脑版）、
 `cloudmusic-grok/CURRENT.md` / `RELEASE-20261219.md` / `SYNC-STANDARD-v2.md`、`cloudmusic-pc/README.md` / `使用说明.txt`。
@@ -120,7 +122,7 @@
 | 诊断日志 / 详细日志 / 导出 / 清空 | ✅ 2MB + 2MB 滚动；导出到「文件」→ 云盘音乐 → 云盘音乐日志；ShareLink |
 | 打赏作者 · 为爱发电（支付宝码，本地资源） | ✅ 设置 + 抽屉入口 + 弹窗；同一张二维码 |
 | 退出登录 | ✅ |
-| 关于 / 版本 | ✅ 2.0.1 (21) |
+| 关于 / 版本 | ✅ 2.0.2 (22) |
 | 开屏广告/隐私页/更新 | ➖ 无广告、无更新检查；自签版手动覆盖安装 |
 | 在线调试（2.0.1 新增，iOS 替代 Android 的 adb 调试） | ✅ 设置 → 在线调试：局域网 HTTP `:8899`；`/status`、`/songs`、`/logs`、`/session`、`/screenshot.png`；`POST /action/scan|sync|play|pause|resume|toggle|next|prev|seek`；可关闭 |
 

@@ -1,4 +1,4 @@
-# 云盘音乐 · iOS 2.0.1
+# 云盘音乐 · iOS 2.0.2
 
 天翼云盘私人音乐播放器（iPhone / iOS 16+）。以 **手机版 9.17.0** 和 **电脑版 1.0.0** 的界面、功能、设置与同步标准为参考，重新写的原生 SwiftUI 版本；在 Windows 上通过 GitHub Actions 的 macOS 构建机产出**未签名 IPA**，用你自己的证书签名安装即可。
 
@@ -8,17 +8,20 @@
 
 | 文件 | 说明 |
 |---|---|
-| `dist/CloudMusic-2.0.1-unsigned.ipa` | **未签名 IPA**（签名用） |
-| `dist/CloudMusic-2.0.1-ipa.zip` | 同上（GitHub Actions Artifact 原包） |
+| `dist/CloudMusic-2.0.2-unsigned.ipa` | **未签名 IPA**（签名用） |
+| `dist/CloudMusic-2.0.2-ipa.zip` | 同上（GitHub Actions Artifact 原包） |
 | `README.md` | 本说明 |
 | `使用说明.md` | 面向使用的简短步骤（安装、登录、同步、设置） |
 | `docs/ONLINE-DEBUG.md` | **在线调试**：局域网 HTTP 接口、curl 示例、安全与排查 |
-| `docs/` | 同步协议、功能对照、[验证记录](docs/VERIFICATION.md)、21 张界面截图 |
+| `docs/VERIFICATION-2.0.2.md` | **当前版验证**：构建 / 单测 / 真机在线调试发现 ATS 问题并修复的记录 |
+| `docs/` | 同步协议、功能对照、[2.0.1 验证记录](docs/VERIFICATION.md)、21 张界面截图 |
 | `Sources/` | Swift 源码（SwiftUI + AVFoundation） |
 | `Tests/LogicTests.swift` | 命名整理 / LRC / 同步合并的纯逻辑单测 |
 | `.github/workflows/build.yml` | 云构建 + 单测 + 打包 IPA |
 
-历史提交：`v1.2` 是更早的云盘原型（只有扫描/播放/歌词雏形）；`v2.0.0` 为重写版；`v2.0.1` 增加「扫描边扫边出」与「局域网在线调试」。
+历史提交：`v1.2` 是更早的云盘原型（只有扫描/播放/歌词雏形）；`v2.0.0` 为重写版；`v2.0.1` 增加「扫描边扫边出」与「局域网在线调试」；**`v2.0.2` 修复 iOS ATS 配置导致的云同步 ATS 报错**（并让在线调试服务断线自动重建）。
+
+> **2.0.2 修复重点**：iOS 10+ 的 ATS 规则里，只要 `NSAllowsArbitraryLoadsInWebContent` 等细分键存在，`NSAllowsArbitraryLoads` 就会被忽略 → `URLSession` 下载云盘同步名单里的 `http://` 直链时报 `The resource could not be loaded because the App Transport Security policy requires the use of a secure connection.`。2.0.2 去掉 `NSAllowsArbitraryLoadsInWebContent`，只保留 `NSAllowsArbitraryLoads: true`（登录页是 HTTPS，WKWebView 仍正常）。
 
 ## 相对 1.2 的改动（对齐手机 / 电脑两版）
 
@@ -195,6 +198,7 @@ App 只访问你自己的天翼云盘账号（登录、列目录、取直链、�
 
 ## 版本
 
+- **2.0.2 (22)** · 2026-12-20：修复 ATS 配置（去掉 `NSAllowsArbitraryLoadsInWebContent`，恢复 `NSAllowsArbitraryLoads`）→ 修复真机「自动同步未生效：…App Transport Security policy requires…」；在线调试服务在回前台 / 网络切换导致 `NWListener` DefunctConnection 时自动重建（最多 5 次）。
 - **2.0.1 (21)** · 2026-12-20：扫描边扫边出（逐文件夹增量刷新，失败恢复旧曲库）；新增局域网「在线调试」HTTP 服务（状态 / 实时歌单 / 日志 / 截图 / 扫描·同步·播放动作），设置里可开关。
 - **2.0.0 (20)** · 2026-12-20：iOS 原生重写（对齐手机 9.17.0 / 电脑 1.0.0 功能 + 同步标准 v2）。
 - 1.2.0 (12) · 2026-12-11：旧原型（云盘登录 + 扫描 + 播放 + 歌词雏形）。
