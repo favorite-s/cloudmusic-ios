@@ -345,8 +345,12 @@ extension AppModel {
         }
 
         DiagLog.log("player", "begin \(song.name) local=\(isLocal) autoplay=\(autoplay) start=\(String(format: "%.1f", target))")
-        prefetchNextStreamURL()
-        if settings.preload { cacheCurrentIfNeeded() }
+        // LX 在线试听是临时 lx: 歌：不预取云盘下一首 / 不写缓存（否则会拿云盘 queue 的下一首去解析，
+        // 在无登录 / 会话失效时甚至触发 handleSessionExpired，把试听打断并登出）。
+        if !isOnlineSong(song) {
+            prefetchNextStreamURL()
+            if settings.preload { cacheCurrentIfNeeded() }
+        }
         updateNowPlayingInfo()
     }
 
@@ -464,6 +468,16 @@ extension AppModel {
         guard gen == loadGeneration else { return }
         let message = error?.localizedDescription ?? "播放失败"
         DiagLog.log("player", "fail \(currentSong?.name ?? "?") retry=\(streamRetryCount): \(message)")
+        if let song = currentSong, isOnlineSong(song) {
+            // LX 试听失败：不要走云盘 resolve 重试（lx: 不是云盘文件，重试只会拿到 401 并触发登出）。
+            isPreparing = false
+            startSeekPending = false
+            isPlaying = false
+            playbackError = message
+            showToast("LX 试听失败：\(message)", isError: true)
+            DiagLog.log("online", "play fail \(song.id): \(message)")
+            return
+        }
         guard streamRetryCount < 2, let song = currentSong else {
             isPreparing = false
             startSeekPending = false

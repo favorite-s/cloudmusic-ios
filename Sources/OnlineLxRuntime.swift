@@ -1272,6 +1272,7 @@ final class OnlineLxRuntime {
     }
 
     /// Range: bytes=0-1023；只接受 200 / 206；用 content-type 定格式（audio/mp4 → m4a）。
+    /// 用 URLSessionDataDelegate 在收到响应头后立刻 cancel 读取（不等 body；旧 bytes(for:) 在模拟器上可能挂住）。
     static func probePlayable(url: URL, referer: String = "") async throws -> ProbeResult {
         var req = URLRequest(url: url)
         req.httpMethod = "GET"
@@ -1279,12 +1280,18 @@ final class OnlineLxRuntime {
         req.setValue("bytes=0-1023", forHTTPHeaderField: "Range")
         req.setValue(OnlineLxSupport.userAgent, forHTTPHeaderField: "User-Agent")
         if !referer.isEmpty { req.setValue(referer, forHTTPHeaderField: "Referer") }
-        let (bytes, resp) = try await OnlineLxRuntime.shared.session.bytes(for: req)
-        let http = resp as? HTTPURLResponse
-        let status = http?.statusCode ?? 0
-        let ct = (http?.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
-        bytes.task.cancel()
-        return ProbeResult(status: status, contentType: ct)
+        return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<ProbeResult, Error>) in
+            let delegate = LxRangeProbeDelegate { result in
+                switch result {
+                case .success(let r): cont.resume(returning: ProbeResult(status: r.status, contentType: r.contentType))
+                case .failure(let e): cont.resume(throwing: e)
+                }
+            }
+            let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
+            delegate.session = session
+            let task = session.dataTask(with: req)
+            task.resume()
+        }
     }
 
     // MARK: - Script fetch
@@ -1354,6 +1361,59 @@ final class OnlineLxRuntime {
         }
         info["rawScript"] = scriptText
         return info
+    }
+}
+
+/// Range 探测：收到响应头就 cancel body；不走 URLSession.bytes(for:)（模拟器上曾挂住不回调）。
+final class LxRangeProbeDelegate: NSObject, URLSessionDataDelegate {
+    var session: URLSession?
+    private let lock = NSLock()
+    private var finished = false
+    private var status = 0
+    private var contentType = ""
+    private var timeoutWork: DispatchWorkItem?
+    private let completion: (Result<(status: Int, contentType: String), Error>) -> Void
+
+    init(completion: @escaping (Result<(status: Int, contentType: String), Error>) -> Void) {
+        self.completion = completion
+        super.init()
+        let work = DispatchWorkItem { [weak self] in
+            self?.finish(.failure(LxRuntimeError.message("Range 探测超时")))
+        }
+        timeoutWork = work
+        DispatchQueue.global().asyncAfter(deadline: .now() + 14, execute: work)
+    }
+
+    deinit { timeoutWork?.cancel() }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        if let http = response as? HTTPURLResponse {
+            status = http.statusCode
+            contentType = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
+        }
+        completionHandler(.cancel)
+        finish(.success((status, contentType)))
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error {
+            finish(.failure(error))
+        } else {
+            finish(.success((status, contentType)))
+        }
+    }
+
+    private func finish(_ result: Result<(status: Int, contentType: String), Error>) {
+        lock.lock()
+        if finished { lock.unlock(); return }
+        finished = true
+        lock.unlock()
+        timeoutWork?.cancel()
+        let s = session
+        session = nil
+        s?.invalidateAndCancel()
+        completion(result)
     }
 }
 

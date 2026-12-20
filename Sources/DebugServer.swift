@@ -475,6 +475,9 @@ final class DebugServer: ObservableObject {
         let started = Date()
         do {
             let resolved = try await m.resolveOnline(track)
+            // debug 场景可能停在 24-lyric-search 的 sheet；先关掉它再打开正在播放页。
+            m.isShowingLyricSearch = false
+            m.lyricSearchSong = nil
             m.playOnline(track: track, resolved: resolved)
             return Self.jsonResponse([
                 "ok": true, "index": index, "key": track.key,

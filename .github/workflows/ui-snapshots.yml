@@ -127,7 +127,8 @@ jobs:
           curl -fsS --max-time 20 http://127.0.0.1:8899/online/sources -o screenshots/debug/online-sources.json
           curl -sS --max-time 300 -X POST http://127.0.0.1:8899/action/lx-test -o screenshots/debug/lx-test.json || true
           curl -sS --max-time 180 -X POST 'http://127.0.0.1:8899/action/lx-search?q=%E6%99%B4%E5%A4%A9' -o screenshots/debug/lx-search.json || true
-          curl -sS --max-time 200 -X POST 'http://127.0.0.1:8899/action/lx-play?index=0' -o screenshots/debug/lx-play.json || true
+          # index=3 是汽水 320k m4a（index=0 是酷我 flac）；iOS AVPlayer 上先验证 320K m4a。
+          curl -sS --max-time 200 -X POST 'http://127.0.0.1:8899/action/lx-play?index=3' -o screenshots/debug/lx-play.json || true
           sleep 4
           curl -sS --max-time 8 http://127.0.0.1:8899/status -o screenshots/debug/lx-status-after-play.json || true
           curl -sS --max-time 8 http://127.0.0.1:8899/screenshot.png -o screenshots/debug/lx-playing.png || true
