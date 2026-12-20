@@ -1,0 +1,1016 @@
+import SwiftUI
+
+// MARK: - Logged-in root
+
+struct LoggedInRoot: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        ZStack {
+            AppBackground()
+            VStack(spacing: 0) {
+                if model.page == .settings {
+                    SettingsView()
+                } else {
+                    LibraryPage()
+                }
+                if model.currentSong != nil {
+                    PlayerBar()
+                        .padding(.horizontal, 12)
+                        .padding(.top, 2)
+                        .padding(.bottom, 2)
+                }
+            }
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+
+            if model.isDrawerOpen {
+                DrawerOverlay()
+                    .transition(.move(edge: .leading))
+                    .zIndex(3)
+            }
+            if model.isPlayerPresented {
+                NowPlayingView()
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 1.025, anchor: .center)),
+                        removal: .opacity
+                    ))
+                    .zIndex(6)
+            }
+        }
+        .animation(.spring(response: 0.42, dampingFraction: 0.88), value: model.isPlayerPresented)
+        .animation(.spring(response: 0.38, dampingFraction: 0.9), value: model.isDrawerOpen)
+    }
+}
+
+// MARK: - Library page
+
+struct LibraryPage: View {
+    @EnvironmentObject private var model: AppModel
+    @Namespace private var tabNS
+    @State private var pendingDelete: Song?
+    @State private var showSort = false
+    @FocusState private var searchFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if model.page != .settings {
+                searchBar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+            }
+            if model.page == .library {
+                tabs
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+            }
+            statusRow
+            songList
+        }
+        .confirmationDialog(
+            "从曲库删除？",
+            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            titleVisibility: .visible,
+            presenting: pendingDelete
+        ) { song in
+            Button("从曲库删除", role: .destructive) {
+                withAnimation(.easeInOut(duration: 0.2)) { model.deleteFromLibrary(song) }
+                pendingDelete = nil
+            }
+            Button("取消", role: .cancel) { pendingDelete = nil }
+        } message: { song in
+            Text("《\(model.displayTitle(song))》会从曲库隐藏并删除本机缓存；可在「已删除」里恢复。")
+        }
+    }
+
+    // MARK: Header
+
+    private var pageTitle: String {
+        switch model.page {
+        case .library: return "云盘音乐"
+        case .recent: return "最近播放"
+        case .downloaded: return "已下载"
+        case .deleted: return "已删除"
+        case .settings: return "设置"
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            if model.page == .library {
+                CircleIconButton(systemName: "line.3.horizontal", size: 42, iconSize: 17) {
+                    Haptic.tap()
+                    model.openDrawer()
+                }
+            } else {
+                CircleIconButton(systemName: "chevron.left", size: 42, iconSize: 16) {
+                    Haptic.tap()
+                    model.selectPage(.library, tab: model.libraryTab)
+                }
+            }
+            Text(pageTitle)
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .foregroundStyle(C.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Spacer(minLength: 4)
+            if model.page == .library {
+                CircleIconButton(systemName: "arrow.up.arrow.down", size: 40, iconSize: 15) {
+                    Haptic.tap()
+                    showSort = true
+                }
+                scanButton
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 2)
+        .confirmationDialog("排序方式", isPresented: $showSort, titleVisibility: .visible) {
+            Button("默认（扫描顺序）") { model.setSortMode(0) }
+            Button("按歌名") { model.setSortMode(1) }
+            Button("按歌手") { model.setSortMode(2) }
+            Button("按文件大小") { model.setSortMode(3) }
+            Button("取消", role: .cancel) {}
+        }
+    }
+
+    private var scanButton: some View {
+        Button {
+            Haptic.tap()
+            Task { await model.scan() }
+        } label: {
+            HStack(spacing: 5) {
+                if model.isScanning {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(.white)
+                } else {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                Text(model.isScanning ? "扫描中" : "扫描")
+                    .font(.system(size: 13.5, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(
+                LinearGradient(colors: [C.accent, C.accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: Capsule(style: .continuous)
+            )
+            .opacity(model.isScanning ? 0.75 : 1)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.95))
+        .disabled(model.isScanning)
+    }
+
+    // MARK: Search + tabs
+
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(C.sub)
+            TextField("搜索歌曲、歌手", text: $model.searchText)
+                .font(.system(size: 15))
+                .foregroundStyle(C.text)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($searchFocused)
+            if !model.searchText.isEmpty {
+                Button {
+                    Haptic.tap()
+                    model.searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(C.sub.opacity(0.8))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 42)
+        .background(C.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(C.border.opacity(0.8), lineWidth: 0.8)
+        )
+    }
+
+    private var tabs: some View {
+        HStack(spacing: 0) {
+            tabButton("本地音乐", tab: .local, count: model.plan.local.count)
+            tabButton("我喜欢的", tab: .favorites, count: model.plan.favorites.count)
+        }
+        .padding(4)
+        .background(C.surface.opacity(0.92), in: Capsule(style: .continuous))
+        .overlay(Capsule(style: .continuous).stroke(C.border.opacity(0.8), lineWidth: 0.8))
+    }
+
+    private func tabButton(_ label: String, tab: LibraryTab, count: Int) -> some View {
+        let selected = model.libraryTab == tab
+        return Button {
+            guard !selected else { return }
+            Haptic.tap()
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                model.setLibraryTab(tab)
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(label)
+                    .font(.system(size: 14, weight: selected ? .semibold : .medium))
+                if count > 0 {
+                    Text("\(count)")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .opacity(0.72)
+                }
+            }
+            .foregroundStyle(selected ? C.text : C.sub)
+            .frame(maxWidth: .infinity)
+            .frame(height: 36)
+            .background {
+                if selected {
+                    Capsule(style: .continuous)
+                        .fill(C.surface2)
+                        .matchedGeometryEffect(id: "libraryTabPill", in: tabNS)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Status row
+
+    private var statusRow: some View {
+        HStack(spacing: 8) {
+            if model.isScanning {
+                ProgressView().scaleEffect(0.65).tint(C.accent)
+                Text("正在扫描… 已发现 \(model.scanFound) 首 · \(model.scanFolders) 个文件夹")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(C.sub)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            } else {
+                Text(model.visibleSubtitle)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(model.scanFailed ? C.amber : C.sub)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+            }
+            Spacer(minLength: 0)
+            if model.page == .library, model.libraryTab == .favorites, !model.isScanning {
+                Button {
+                    Haptic.tap()
+                    model.requestManualSync()
+                } label: {
+                    HStack(spacing: 4) {
+                        if model.syncInProgress {
+                            ProgressView().controlSize(.mini).tint(C.accent)
+                        } else {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        Text(model.syncInProgress ? "同步中" : "同步")
+                            .font(.system(size: 11.5, weight: .semibold))
+                    }
+                    .foregroundStyle(model.persistedSync.lastError.isEmpty ? C.accent : C.amber)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(C.surface2.opacity(0.86), in: Capsule(style: .continuous))
+                    .overlay(Capsule(style: .continuous).stroke(C.border.opacity(0.55), lineWidth: 0.6))
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.95))
+                .disabled(model.syncInProgress)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .padding(.bottom, 6)
+    }
+
+    // MARK: List
+
+    private var songList: some View {
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                LazyVStack(spacing: 2) {
+                    if model.page == .downloaded {
+                        activeDownloadsPanel
+                    }
+                    if model.visibleSongs.isEmpty {
+                        emptyView
+                    } else {
+                        ForEach(Array(model.visibleSongs.enumerated()), id: \.element.id) { index, song in
+                            Group {
+                                if model.page == .deleted {
+                                    DeletedSongRow(song: song)
+                                } else {
+                                    SongRow(song: song,
+                                            index: model.page == .library ? index + 1 : nil,
+                                            page: model.page,
+                                            isCurrent: model.isCurrent(song),
+                                            onPlay: { play(song) },
+                                            onDelete: { pendingDelete = song })
+                                }
+                            }
+                            .id(song.id)
+                        }
+                        listFooter
+                    }
+                }
+                .padding(.top, 2)
+                .padding(.bottom, 10)
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .onChange(of: model.locateTick) { _ in
+                scrollToLocated(proxy, animated: true)
+            }
+            .onAppear {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 120_000_000)
+                    scrollToLocated(proxy, animated: false)
+                }
+            }
+        }
+    }
+
+    private func scrollToLocated(_ proxy: ScrollViewProxy, animated: Bool) {
+        guard let id = model.locateTargetId,
+              model.visibleSongs.contains(where: { $0.id == id }) else { return }
+        if animated {
+            withAnimation(.easeInOut(duration: 0.38)) {
+                proxy.scrollTo(id, anchor: .center)
+            }
+        } else {
+            proxy.scrollTo(id, anchor: .center)
+        }
+    }
+
+    private func play(_ song: Song) {
+        Haptic.tap()
+        searchFocused = false
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+            model.playSong(song, in: model.visibleSongs)
+            model.isLyricsPage = false
+            model.openPlayer()
+        }
+    }
+
+    @ViewBuilder private var listFooter: some View {
+        VStack(spacing: 5) {
+            if !model.isScanning {
+                Text("已显示全部 \(model.visibleSongs.count) 首")
+                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(C.dim)
+            }
+            if model.searchText.isEmpty, model.page == .library || model.page == .recent {
+                Text("轻点歌曲播放 · 长按可下载 / 收藏 / 删除")
+                    .font(.system(size: 11))
+                    .foregroundStyle(C.dim.opacity(0.8))
+            }
+        }
+        .padding(.top, 14)
+        .padding(.bottom, 8)
+    }
+
+    @ViewBuilder private var emptyView: some View {
+        if !model.searchText.isEmpty {
+            EmptyStateView(icon: "magnifyingglass", title: "没有找到相关歌曲",
+                           message: "「\(model.searchText)」没有匹配结果，换个关键词试试。",
+                           actionTitle: "清空搜索", action: { model.searchText = "" })
+        } else {
+            switch model.page {
+            case .library:
+                if model.libraryTab == .local {
+                    if model.isScanning {
+                        VStack(spacing: 14) {
+                            ProgressView().tint(C.accent)
+                            Text("正在扫描云盘…")
+                                .font(.system(size: 16, weight: .semibold)).foregroundStyle(C.text)
+                            Text("已发现 \(model.scanFound) 首 · \(model.scanFolders) 个文件夹")
+                                .font(.system(size: 12.5)).foregroundStyle(C.sub)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 70)
+                    } else {
+                        EmptyStateView(icon: "icloud.and.arrow.down", title: "曲库是空的",
+                                       message: "点右上角「扫描」，读取天翼云盘根目录里的音乐文件（mp3 / flac / m4a 等）。",
+                                       actionTitle: "开始扫描", action: { Task { await model.scan() } })
+                    }
+                } else {
+                    EmptyStateView(icon: "heart", title: "还没有收藏的歌曲",
+                                   message: "在歌曲列表里点小心心即可收藏；收藏会跟随天翼云盘账号自动同步到手机和电脑。")
+                }
+            case .recent:
+                EmptyStateView(icon: "clock.arrow.circlepath", title: "还没有播放记录",
+                               message: "播放过的歌曲会按最近播放时间出现在这里，最多保留 200 首。")
+            case .downloaded:
+                if model.activeDownloadCount == 0 {
+                    EmptyStateView(icon: "arrow.down.circle", title: "还没有下载歌曲",
+                                   message: "在歌曲列表点「↓」下载，完成后会保存到「文件」App 的「云盘音乐下载」目录，可离线播放。")
+                }
+            case .deleted:
+                EmptyStateView(icon: "trash", title: "没有已删除的歌曲",
+                               message: "从曲库删除的歌曲会先放在这里，可以随时恢复；删除记录也会随账号同步。")
+            case .settings:
+                EmptyView()
+            }
+        }
+    }
+
+    @ViewBuilder private var activeDownloadsPanel: some View {
+        let active = model.downloads.filter { $0.state == .downloading || $0.state == .queued || $0.state == .paused || $0.state == .failed }
+            .sorted { $0.updatedAt > $1.updatedAt }
+        if !active.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("下载管理", systemImage: "arrow.down.circle")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(C.text)
+                    Spacer()
+                    Text("\(active.count) 个任务")
+                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(C.dim)
+                }
+                ForEach(active) { rec in
+                    ActiveDownloadRow(record: rec)
+                }
+            }
+            .padding(12)
+            .background(C.surface.opacity(0.9), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(C.border.opacity(0.75), lineWidth: 0.8))
+            .padding(.horizontal, 14)
+            .padding(.bottom, 8)
+        }
+    }
+}
+
+// MARK: - Rows
+
+struct SongRow: View {
+    @EnvironmentObject private var model: AppModel
+    let song: Song
+    let index: Int?
+    let page: AppPage
+    let isCurrent: Bool
+    let onPlay: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(action: onPlay) {
+                HStack(spacing: 9) {
+                    if let index {
+                        Text("\(index)")
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(C.dim)
+                            .frame(width: 24, alignment: .trailing)
+                            .monospacedDigit()
+                    }
+                    SongCover(song: song, size: 46, corner: 11)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(model.displayTitle(song))
+                            .font(.system(size: 15.5, weight: .semibold))
+                            .foregroundStyle(isCurrent ? C.accent : C.text)
+                            .lineLimit(1)
+                        HStack(spacing: 4) {
+                            if isCurrent {
+                                Image(systemName: "waveform")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(C.accent)
+                            }
+                            Text("\(model.displayArtist(song)) · \(Format.size(song.size))")
+                                .font(.system(size: 12))
+                                .foregroundStyle(C.sub)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            DownloadButton(song: song)
+            HeartButton(song: song)
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 8)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(isCurrent ? C.accent.opacity(0.10) : Color.clear)
+        )
+        .padding(.horizontal, 8)
+        .contentShape(Rectangle())
+        .contextMenu { contextMenu }
+    }
+
+    @ViewBuilder private var contextMenu: some View {
+        Button {
+            Haptic.tap()
+            model.toggleFavorite(song)
+        } label: {
+            Label(model.isFavorite(song) ? "取消收藏" : "收藏", systemImage: model.isFavorite(song) ? "heart.slash" : "heart")
+        }
+        Button {
+            model.handleDownloadButton(song)
+        } label: {
+            Label(downloadTitle, systemImage: "arrow.down.circle")
+        }
+        if model.isDownloaded(song) {
+            Button(role: .destructive) {
+                model.removeDownload(for: song, deleteFile: true)
+                model.showToast("已删除下载缓存")
+            } label: {
+                Label("删除下载文件", systemImage: "trash")
+            }
+        }
+        if page == .library || page == .recent || page == .downloaded {
+            Divider()
+            Button(role: .destructive, action: onDelete) {
+                Label("从曲库删除…", systemImage: "trash")
+            }
+        }
+    }
+
+    private var downloadTitle: String {
+        guard let rec = model.downloadRecord(for: song.id) else { return "下载" }
+        switch rec.state {
+        case .done: return "已下载"
+        case .downloading, .queued: return "暂停下载"
+        case .paused: return "继续下载"
+        case .failed: return "重试下载"
+        }
+    }
+}
+
+struct DeletedSongRow: View {
+    @EnvironmentObject private var model: AppModel
+    let song: Song
+
+    var body: some View {
+        HStack(spacing: 10) {
+            SongCover(song: song, size: 44, corner: 10)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(model.displayTitle(song))
+                    .font(.system(size: 15.5, weight: .semibold))
+                    .foregroundStyle(C.text)
+                    .lineLimit(1)
+                Text("\(model.displayArtist(song)) · \(Format.size(song.size))")
+                    .font(.system(size: 12))
+                    .foregroundStyle(C.sub)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            PillButton(title: "恢复", icon: "arrow.uturn.backward", filled: false, fontSize: 12.5,
+                       horizontal: 10, vertical: 7) {
+                Haptic.tap()
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    model.restoreDeleted(key: song.id)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .contextMenu {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { model.restoreDeleted(key: song.id) }
+            } label: {
+                Label("恢复到曲库", systemImage: "arrow.uturn.backward")
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+}
+
+struct ActiveDownloadRow: View {
+    @EnvironmentObject private var model: AppModel
+    let record: DownloadRecord
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: iconName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(record.state == .failed ? C.danger : C.accent)
+                    .frame(width: 18)
+                Text(model.displayTitle(Song(id: record.songId, name: record.name, size: record.size)))
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(C.text)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(statusText)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(record.state == .failed ? C.danger : C.sub)
+                Button {
+                    Haptic.tap()
+                    model.cancelDownload(songId: record.songId)
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 18))
+                        .foregroundStyle(C.dim)
+                }
+                .buttonStyle(.plain)
+            }
+            GeometryReader { geo in
+                let frac = record.size > 0 ? min(1.0, max(0.0, Double(record.received) / Double(record.size))) : 0
+                ZStack(alignment: .leading) {
+                    Capsule().fill(C.surface3.opacity(0.7))
+                    Capsule().fill(record.state == .failed ? C.danger : C.accent)
+                        .frame(width: max(0, geo.size.width * frac))
+                }
+            }
+            .frame(height: 4)
+            HStack(spacing: 8) {
+                Text("\(Format.size(record.received)) / \(Format.size(record.size))")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(C.sub)
+                Spacer()
+                if record.state == .downloading || record.state == .queued {
+                    Button("暂停") { model.pauseDownload(songId: record.songId) }
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(C.accent)
+                } else {
+                    Button(record.state == .failed ? "重试" : "继续") { model.resumeDownload(songId: record.songId) }
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(C.accent)
+                }
+                if let err = record.error, record.state == .failed {
+                    Text(err)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(C.danger)
+                        .lineLimit(1)
+                }
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(10)
+        .background(C.surface2.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var iconName: String {
+        switch record.state {
+        case .failed: return "exclamationmark.triangle.fill"
+        case .paused: return "pause.circle.fill"
+        default: return "arrow.down.circle.fill"
+        }
+    }
+
+    private var statusText: String {
+        switch record.state {
+        case .downloading, .queued:
+            let pct = record.size > 0 ? Int(Double(record.received) / Double(record.size) * 100) : 0
+            return "下载中 \(pct)%"
+        case .paused: return "已暂停"
+        case .failed: return "失败"
+        case .done: return "已完成"
+        }
+    }
+}
+
+// MARK: - Player bar
+
+struct PlayerBar: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if let song = model.currentSong {
+            VStack(spacing: 0) {
+                GeometryReader { geo in
+                    let frac = model.duration > 0 ? min(max(model.progress / model.duration, 0), 1) : 0
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(C.surface3.opacity(0.55))
+                        Capsule().fill(C.accent).frame(width: geo.size.width * frac)
+                    }
+                }
+                .frame(height: 2)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+
+                HStack(spacing: 8) {
+                    Button {
+                        Haptic.tap()
+                        withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+                            model.openPlayer()
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            SongCover(song: song, size: 44, corner: 12)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(model.displayTitle(song))
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(C.text)
+                                    .lineLimit(1)
+                                barLyric(song)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        Haptic.tap()
+                        model.previous()
+                    } label: {
+                        Image(systemName: "backward.fill")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(C.text)
+                            .frame(width: 32, height: 42)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressScaleStyle())
+
+                    Button {
+                        Haptic.tap()
+                        model.togglePlay()
+                    } label: {
+                        ZStack {
+                            Circle()
+                                .fill(LinearGradient(colors: [C.accent, C.accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .frame(width: 42, height: 42)
+                                .shadow(color: C.accent.opacity(0.35), radius: 8, y: 3)
+                            if model.isPreparing {
+                                ProgressView().tint(.white).scaleEffect(0.72)
+                            } else {
+                                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 17, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .offset(x: model.isPlaying ? 0 : 1.5)
+                            }
+                        }
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.92))
+                    .disabled(model.isPreparing)
+
+                    Button {
+                        Haptic.tap()
+                        model.next()
+                    } label: {
+                        Image(systemName: "forward.fill")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(C.text)
+                            .frame(width: 32, height: 42)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressScaleStyle())
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 6)
+                .padding(.bottom, 7)
+            }
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .background(C.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .stroke(C.border.opacity(0.9), lineWidth: 0.8)
+            )
+            .shadow(color: .black.opacity(scheme == .dark ? 0.38 : 0.13), radius: 20, y: 8)
+        }
+    }
+
+    @ViewBuilder
+    private func barLyric(_ song: Song) -> some View {
+        let time = model.progress + Double(model.lyricOffsetMs) / 1000.0
+        let pair = LyricsLogic.currentAndNext(lines: model.lyrics, at: time)
+        if let cur = pair.current {
+            Text(cur.text)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(LyricPalette.color(index: model.settings.lyricColorIndex, scheme: scheme))
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+        } else if let next = pair.next {
+            Text(next.text)
+                .font(.system(size: 12.5))
+                .foregroundStyle(C.sub)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+        } else {
+            Text(model.displayArtist(song))
+                .font(.system(size: 12.5))
+                .foregroundStyle(C.sub)
+                .lineLimit(1)
+        }
+    }
+}
+
+// MARK: - Drawer
+
+struct DrawerOverlay: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = min(332, geo.size.width * 0.86)
+            ZStack(alignment: .leading) {
+                Color.black.opacity(0.52)
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        Haptic.tap()
+                        model.closeDrawer()
+                    }
+
+                VStack(alignment: .leading, spacing: 0) {
+                    brandHeader
+                    accountCard
+                        .padding(.horizontal, 14)
+                        .padding(.top, 12)
+
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            sectionLabel("音乐库")
+                            navRow(icon: "music.note.list", title: "本地音乐", count: model.plan.local.count,
+                                   selected: model.page == .library && model.libraryTab == .local) {
+                                Haptic.tap(); model.openLibraryTabFromDrawer(.local)
+                            }
+                            navRow(icon: "heart", title: "我喜欢的", count: model.plan.favorites.count,
+                                   selected: model.page == .library && model.libraryTab == .favorites) {
+                                Haptic.tap(); model.openLibraryTabFromDrawer(.favorites)
+                            }
+                            navRow(icon: "clock.arrow.circlepath", title: "最近播放", count: model.recent.count,
+                                   selected: model.page == .recent) {
+                                Haptic.tap(); model.selectPage(.recent)
+                            }
+                            navRow(icon: "arrow.down.circle", title: "已下载", count: model.doneDownloadCount + model.activeDownloadCount,
+                                   selected: model.page == .downloaded) {
+                                Haptic.tap(); model.selectPage(.downloaded)
+                            }
+                            navRow(icon: "trash", title: "已删除", count: model.currentDeletedCount,
+                                   selected: model.page == .deleted) {
+                                Haptic.tap(); model.selectPage(.deleted)
+                            }
+
+                            sectionLabel("其他").padding(.top, 12)
+                            navRow(icon: "gearshape", title: "设置", count: nil,
+                                   selected: model.page == .settings) {
+                                Haptic.tap(); model.selectPage(.settings)
+                            }
+                            navRow(icon: "gift", title: "打赏作者 · 为爱发电", count: nil, selected: false) {
+                                Haptic.tap()
+                                model.closeDrawer()
+                                Task { @MainActor in
+                                    try? await Task.sleep(nanoseconds: 220_000_000)
+                                    model.openSupport()
+                                }
+                            }
+
+                            sectionLabel("外观").padding(.top, 12)
+                            themeRow
+                                .padding(.horizontal, 8)
+                                .padding(.top, 2)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.top, 8)
+                        .padding(.bottom, 16)
+                    }
+
+                    Text("云盘音乐 v\(AppModel.appVersion) (\(AppModel.appBuild)) · iOS 自签版")
+                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(C.dim)
+                        .padding(.horizontal, 22)
+                        .padding(.bottom, 6)
+                }
+                .frame(width: width, alignment: .leading)
+                .frame(maxHeight: .infinity, alignment: .topLeading)
+                .background(C.bgElevated.ignoresSafeArea())
+                .overlay(alignment: .trailing) {
+                    Rectangle().fill(C.border.opacity(0.7)).frame(width: 0.8).ignoresSafeArea()
+                }
+                .shadow(color: .black.opacity(0.36), radius: 24, x: 8)
+            }
+        }
+        .ignoresSafeArea(.keyboard)
+    }
+
+    private var brandHeader: some View {
+        HStack(spacing: 12) {
+            Image("Logo")
+                .resizable()
+                .scaledToFill()
+                .frame(width: 44, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .shadow(color: C.accent.opacity(0.28), radius: 8, y: 3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("云盘音乐")
+                    .font(.system(size: 21, weight: .bold, design: .rounded))
+                    .foregroundStyle(C.text)
+                Text("天翼云盘 · 私人音乐库")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(C.sub)
+            }
+            Spacer()
+            CircleIconButton(systemName: "xmark", size: 32, iconSize: 12, tint: C.sub) {
+                Haptic.tap()
+                model.closeDrawer()
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 4)
+    }
+
+    private var accountCard: some View {
+        Button {
+            Haptic.tap()
+            model.selectPage(.settings)
+        } label: {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle().fill(C.accent.opacity(0.16)).frame(width: 38, height: 38)
+                    Image(systemName: "cloud.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(C.accent)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.accountLabel.isEmpty ? "天翼云盘账号" : model.accountLabel)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(C.text)
+                        .lineLimit(1)
+                    Text(model.syncStatusShort == "自动同步未生效" ? "已登录 · 同步未生效，点此查看" : "已登录 · 点此查看账号与同步")
+                        .font(.system(size: 11))
+                        .foregroundStyle(C.sub)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Circle()
+                    .fill(C.ok)
+                    .frame(width: 7, height: 7)
+                    .shadow(color: C.ok.opacity(0.6), radius: 3)
+            }
+            .padding(11)
+            .background(C.surface.opacity(0.9), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(C.border.opacity(0.7), lineWidth: 0.8))
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+    }
+
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundStyle(C.dim)
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 4)
+    }
+
+    private func navRow(icon: String, title: String, count: Int?, selected: Bool,
+                        action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 15.5, weight: .medium))
+                    .frame(width: 22)
+                    .foregroundStyle(selected ? C.accent : C.sub)
+                Text(title)
+                    .font(.system(size: 15, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? C.text : C.text.opacity(0.9))
+                Spacer(minLength: 0)
+                if let count {
+                    Text("\(count)")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(C.dim)
+                        .monospacedDigit()
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 43)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selected ? C.accent.opacity(0.14) : Color.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var themeRow: some View {
+        HStack(spacing: 6) {
+            themeChip("深色", icon: "moon.fill", mode: .dark)
+            themeChip("浅色", icon: "sun.max.fill", mode: .light)
+            themeChip("跟随系统", icon: "circle.lefthalf.filled", mode: .system)
+        }
+    }
+
+    private func themeChip(_ title: String, icon: String, mode: ThemeMode) -> some View {
+        let selected = model.settings.theme == mode
+        return Button {
+            Haptic.tap()
+            model.settings.theme = mode
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 10.5, weight: .semibold))
+                Text(title).font(.system(size: 11.5, weight: .medium))
+            }
+            .foregroundStyle(selected ? C.text : C.sub)
+            .frame(maxWidth: .infinity)
+            .frame(height: 32)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(selected ? C.surface2 : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(selected ? C.border.opacity(0.9) : Color.clear, lineWidth: 0.7))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}

@@ -1,0 +1,702 @@
+import Foundation
+import SwiftUI
+import AVFoundation
+import MediaPlayer
+import UIKit
+
+enum AuthState {
+    case checking
+    case loggedOut
+    case loggedIn
+}
+
+enum AppPage: Equatable {
+    case library
+    case recent
+    case downloaded
+    case deleted
+    case settings
+}
+
+enum LibraryTab: Equatable {
+    case local
+    case favorites
+}
+
+struct ExportedFile: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+@MainActor
+final class AppModel: ObservableObject {
+    static let shared = AppModel()
+
+    static let appVersion = "2.0.0"
+    static let appBuild = "20"
+
+    // MARK: Auth
+    @Published var authState: AuthState = .checking
+    @Published var accountKey: String = ""
+    @Published var accountLabel: String = ""
+    @Published var authNotice: String = ""
+    @Published var isShowingLogin = false
+
+    // MARK: Settings & UI
+    @Published var settings = AppSettings() {
+        didSet {
+            if settings != oldValue { settingsChanged(from: oldValue) }
+        }
+    }
+    @Published var page: AppPage = .library
+    @Published var libraryTab: LibraryTab = .local
+    @Published var searchText: String = "" {
+        didSet { if oldValue != searchText { rebuildDisplay() } }
+    }
+    @Published var isDrawerOpen = false
+    @Published var isPlayerPresented = false
+    @Published var isLyricsPage = false
+    @Published var toast: ToastMessage?
+    @Published var isShowingSupport = false
+    @Published var isShowingLyricSearch = false
+    @Published var lyricSearchSong: Song?
+    @Published var exportedFile: ExportedFile?
+
+    // MARK: Library
+    @Published var songs: [Song] = []
+    @Published var isScanning = false
+    @Published var scanPages = 0
+    @Published var scanFound = 0
+    @Published var scanFolders = 0
+    @Published var scanMessage = ""
+    @Published var scanFailed = false
+    @Published var plan = LibraryPlan()
+    @Published var favoriteSongIds = Set<String>()
+    @Published var visibleSongs: [Song] = []
+    @Published var visibleTotal = 0
+    @Published var visibleSubtitle = ""
+    @Published var locateTick = 0
+    @Published var locateTargetId: String?
+
+    // MARK: Favorites / sync
+    @Published var favorites: [FavoriteItem] = []
+    @Published var favoriteRemoved: [FavoriteTombstone] = []
+    @Published var deletedEvents: [DeletedEvent] = []
+    @Published var chosenLyrics: [String: LyricRecord] = [:]
+    @Published var lyricOffsets: [String: OffsetRecord] = [:]
+    @Published var persistedSync = SyncPersistedState()
+    @Published var syncInProgress = false
+
+    // MARK: Recent
+    @Published var recent: [RecentItem] = []
+
+    // MARK: Downloads / cache
+    @Published var downloads: [DownloadRecord] = []
+    @Published var cacheStats = CacheStats()
+    @Published var cacheRevision = 0
+
+    // MARK: Player
+    @Published var currentSong: Song?
+    @Published var isPlaying = false
+    @Published var isPreparing = false
+    @Published var progress: Double = 0
+    @Published var duration: Double = 0
+    @Published var playMode: PlayMode = .order
+    @Published var queue: [Song] = []
+    @Published var queueIndex = 0
+    @Published var lyrics: [LyricLine] = []
+    @Published var lyricsLoading = false
+    @Published var lyricsMessage = ""
+    @Published var currentLine = -1
+    @Published var currentCover: UIImage?
+    @Published var currentCoverTint: Color = Color(hex: 0x2B5BFF)
+    @Published var playbackError: String?
+    @Published var lyricOffsetMs = 0
+
+    // MARK: Internal runtime state
+    var didBootstrap = false
+    var restoredAccountKey = ""
+    var toastTask: Task<Void, Never>?
+    var scanTask: Task<Void, Never>?
+    var scanGeneration = 0
+    var syncDebounceTask: Task<Void, Never>?
+    var syncRetryTask: Task<Void, Never>?
+    var periodicSyncTask: Task<Void, Never>?
+    var syncRetryCount = 0
+    var syncGeneration = 0
+    var syncIsRunning = false
+    var syncAgain = false
+
+    var player: AVPlayer?
+    var playerItem: AVPlayerItem?
+    var timeObserver: Any?
+    var itemStatusObservation: NSKeyValueObservation?
+    var endObserver: NSObjectProtocol?
+    var failObserver: NSObjectProtocol?
+    var streamLoader: StreamLoader?
+    var loadGeneration = 0
+    var currentStreamURL: URL?
+    var pendingResumePosition: Double?
+    var playbackSnapshot = PlaybackSnapshot()
+    var playbackSaveCounter = 0
+    var streamRetryCount = 0
+    var prefetchedURLs: [String: (url: URL, at: Date)] = [:]
+    var preloadTask: Task<Void, Never>?
+    var shuffleHistory: [Int] = []
+    var startSeekPending = false
+    var wasInterruptedWhilePlaying = false
+    var systemObservers: [NSObjectProtocol] = []
+
+    var manualDownloaders: [String: AudioDownloader] = [:]
+    var cacheDownloaders: [String: AudioDownloader] = [:]
+    var downloadTokens: [String: Int] = [:]
+    var cacheTokens: [String: Int] = [:]
+
+    var lyricLoadGeneration = 0
+    var hasSetupObservers = false
+
+    private init() {
+        AppPaths.ensureDirectories()
+        if let s = StoreIO.load(AppSettings.self, from: AppPaths.settings) {
+            settings = s
+        }
+        DiagLog.enabled = settings.diagEnabled
+
+        if let list = StoreIO.load([Song].self, from: AppPaths.library) { songs = list }
+        if let list = StoreIO.load([RecentItem].self, from: AppPaths.recent) { recent = list }
+        if let list = StoreIO.load([DownloadRecord].self, from: AppPaths.downloads) {
+            downloads = list.map { rec in
+                var r = rec
+                if r.state == .downloading || r.state == .queued { r.state = .paused }
+                return r
+            }
+        }
+        if let saved = StoreIO.load(PersistedFavorites.self, from: AppPaths.favorites) {
+            favorites = saved.favorites
+            favoriteRemoved = saved.favoriteRemoved
+        }
+        if let saved = StoreIO.load(PersistedDeleted.self, from: AppPaths.deleted) {
+            deletedEvents = saved.events
+        }
+        if let saved = StoreIO.load(SyncPersistedState.self, from: AppPaths.sync) {
+            persistedSync = saved
+        }
+        if let saved = StoreIO.load(PersistedAccount.self, from: AppPaths.account) {
+            accountKey = saved.key
+            accountLabel = saved.label
+        }
+        if let saved = StoreIO.load(PlaybackSnapshot.self, from: AppPaths.playback) {
+            playbackSnapshot = saved
+            playMode = PlayMode(rawValue: saved.mode) ?? .order
+        }
+        CloudClient.shared.cookieProvider = { SessionStore.shared.cookieHeader() }
+        if !accountKey.isEmpty {
+            CoverStore.shared.configure(accountKey: accountKey)
+        }
+        rebuildDisplay()
+        refreshCacheStats()
+    }
+
+    // MARK: - Bootstrap / auth
+
+    func bootstrap() async {
+        guard !didBootstrap else { return }
+        didBootstrap = true
+        setupSystemObservers()
+        startPeriodicSyncTimer()
+
+        if SessionStore.shared.cookies.isEmpty {
+            authState = .loggedOut
+            return
+        }
+        authState = .checking
+        do {
+            let brief = try await CloudClient.shared.getBriefInfo()
+            await activateAccount(brief: brief, isNewLogin: false)
+        } catch let e as CloudError where e.isSessionExpired {
+            SessionStore.shared.clear()
+            authState = .loggedOut
+            authNotice = "登录状态已失效，请重新登录"
+            DiagLog.log("auth", "session expired at bootstrap")
+        } catch {
+            if let stored = StoreIO.load(PersistedAccount.self, from: AppPaths.account), !stored.key.isEmpty {
+                accountKey = stored.key
+                accountLabel = stored.label
+                activateOffline(key: stored.key, label: stored.label)
+                authNotice = "网络不可用，已离线显示"
+                DiagLog.log("auth", "offline fallback: \(error.localizedDescription)")
+            } else {
+                authState = .loggedOut
+                authNotice = "无法连接天翼云盘：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func applyAccountIdentity(key: String, label: String) {
+        accountKey = key
+        accountLabel = label
+        StoreIO.save(PersistedAccount(key: key, label: label), to: AppPaths.account)
+        AppPaths.ensureAccountDirs(key)
+        CoverStore.shared.configure(accountKey: key)
+        loadAccountCaches(key)
+
+        let savedFav = StoreIO.load(PersistedFavorites.self, from: AppPaths.favorites)
+        if let savedFav, savedFav.owner == key {
+            favorites = savedFav.favorites
+            favoriteRemoved = savedFav.favoriteRemoved
+        } else {
+            favorites = []
+            favoriteRemoved = []
+        }
+        let savedDel = StoreIO.load(PersistedDeleted.self, from: AppPaths.deleted)
+        if let savedDel, savedDel.owner == key {
+            deletedEvents = savedDel.events
+        } else {
+            deletedEvents = []
+        }
+        if persistedSync.owner != key {
+            persistedSync = SyncPersistedState(owner: key)
+        }
+        authState = .loggedIn
+        authNotice = ""
+        rebuildDisplay()
+        restorePlaybackIfNeeded()
+        refreshCacheStats()
+    }
+
+    private func activateOffline(key: String, label: String) {
+        applyAccountIdentity(key: key, label: label)
+        locateCurrentIfPossible()
+    }
+
+    func activateAccount(brief: CloudBriefInfo, isNewLogin: Bool) async {
+        let label = brief.userAccount.isEmpty ? brief.nickname : brief.userAccount
+        applyAccountIdentity(key: brief.encryptAccount, label: label)
+        DiagLog.log("auth", "account active key=\(brief.encryptAccount.prefix(8))… label=\(label) new=\(isNewLogin)")
+
+        if songs.isEmpty {
+            await scan()
+        } else {
+            rebuildDisplay()
+            locateCurrentIfPossible()
+            scheduleSync(delay: 0.25)
+        }
+    }
+
+    /// 登录网页里点完登录后调用：抓 Cookie → 校验账号 → 激活。
+    func completeLoginFromWeb() async -> (ok: Bool, message: String) {
+        let cookies = await SessionStore.shared.captureFromWeb()
+        guard !cookies.isEmpty else {
+            return (false, "还没有读取到登录会话，请确认已登录并看到云盘页面")
+        }
+        do {
+            let brief = try await CloudClient.shared.getBriefInfo()
+            await activateAccount(brief: brief, isNewLogin: true)
+            isShowingLogin = false
+            showToast("登录成功，欢迎使用云盘音乐")
+            return (true, "")
+        } catch {
+            // 清掉刚抓到但验证失败的 Cookie，方便用户重试
+            SessionStore.shared.clear()
+            return (false, "登录会话无效：\(error.localizedDescription)")
+        }
+    }
+
+    func logout() {
+        DiagLog.log("auth", "logout")
+        syncGeneration += 1
+        syncDebounceTask?.cancel()
+        syncRetryTask?.cancel()
+        syncIsRunning = false
+        syncInProgress = false
+        pauseAllDownloadersForLogout()
+        stopPlayback(clearCurrent: true)
+        SessionStore.shared.clear()
+        persistedSync = SyncPersistedState()
+        StoreIO.save(PersistedFavorites(owner: "", favorites: [], favoriteRemoved: []), to: AppPaths.favorites)
+        StoreIO.save(PersistedDeleted(owner: "", events: []), to: AppPaths.deleted)
+        StoreIO.save(persistedSync, to: AppPaths.sync)
+        favorites = []
+        favoriteRemoved = []
+        deletedEvents = []
+        chosenLyrics = [:]
+        lyricOffsets = [:]
+        songs = []
+        plan = LibraryPlan()
+        visibleSongs = []
+        visibleTotal = 0
+        visibleSubtitle = ""
+        favoriteSongIds = []
+        isScanning = false
+        scanTask?.cancel()
+        try? AppPaths.fm.removeItem(at: AppPaths.library)
+        try? AppPaths.fm.removeItem(at: AppPaths.playback)
+        playbackSnapshot = PlaybackSnapshot()
+        restoredAccountKey = ""
+        accountKey = ""
+        accountLabel = ""
+        authState = .loggedOut
+        authNotice = ""
+        page = .library
+        libraryTab = .local
+        searchText = ""
+        isDrawerOpen = false
+        isPlayerPresented = false
+        isLyricsPage = false
+        exportedFile = nil
+        rebuildDisplay()
+    }
+
+    func handleSessionExpired() {
+        guard authState == .loggedIn || authState == .checking else { return }
+        DiagLog.log("auth", "session expired")
+        syncGeneration += 1
+        syncDebounceTask?.cancel()
+        syncRetryTask?.cancel()
+        syncIsRunning = false
+        syncInProgress = false
+        SessionStore.shared.clear()
+        authState = .loggedOut
+        authNotice = "登录状态已失效，请重新登录"
+        isDrawerOpen = false
+        isPlayerPresented = false
+        showToast("登录状态已失效，请重新登录", isError: true)
+    }
+
+    // MARK: - Settings
+
+    private func settingsChanged(from old: AppSettings) {
+        DiagLog.enabled = settings.diagEnabled
+        StoreIO.save(settings, to: AppPaths.settings)
+        if old.autoOrganize != settings.autoOrganize
+            || old.mergeSameName != settings.mergeSameName
+            || old.sortMode != settings.sortMode {
+            rebuildDisplay()
+        }
+        if old.cacheLimitMB != settings.cacheLimitMB {
+            trimAudioCache()
+            refreshCacheStats()
+        }
+    }
+
+    func saveSettings() {
+        StoreIO.save(settings, to: AppPaths.settings)
+    }
+
+    // MARK: - Navigation / UI helpers
+
+    func selectPage(_ target: AppPage, tab: LibraryTab? = nil) {
+        if let tab { libraryTab = tab }
+        if target == .library, let tab { libraryTab = tab }
+        page = target
+        searchText = ""
+        isDrawerOpen = false
+        rebuildDisplay()
+        locateCurrentIfPossible()
+    }
+
+    func setLibraryTab(_ tab: LibraryTab) {
+        guard libraryTab != tab else { return }
+        libraryTab = tab
+        page = .library
+        rebuildDisplay()
+        locateCurrentIfPossible()
+    }
+
+    func openLibraryTabFromDrawer(_ tab: LibraryTab) {
+        selectPage(.library, tab: tab)
+    }
+
+    func openDrawer() { isDrawerOpen = true }
+    func closeDrawer() { isDrawerOpen = false }
+
+    func openPlayer() {
+        guard currentSong != nil else { return }
+        isLyricsPage = false
+        isPlayerPresented = true
+    }
+
+    func dismissPlayer() {
+        isPlayerPresented = false
+        isLyricsPage = false
+        locateCurrentIfPossible()
+        if needsForegroundSyncCheck() { scheduleSync(delay: 0.2) }
+    }
+
+    func openLyricSearch(for song: Song? = nil) {
+        lyricSearchSong = song ?? currentSong
+        isShowingLyricSearch = true
+    }
+
+    func openSupport() { isShowingSupport = true }
+    func closeSupport() { isShowingSupport = false }
+
+    func showToast(_ text: String, isError: Bool = false) {
+        toastTask?.cancel()
+        let message = ToastMessage(text: text, isError: isError)
+        toast = message
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: isError ? 3_500_000_000 : 2_400_000_000)
+            guard let self, !Task.isCancelled else { return }
+            if self.toast?.id == message.id { self.toast = nil }
+        }
+    }
+
+    func clearToast() { toast = nil }
+
+    // MARK: - Derived display helpers
+
+    func displayTitle(_ song: Song) -> String {
+        SongName.displayTitle(song, organize: settings.autoOrganize)
+    }
+
+    func displayArtist(_ song: Song) -> String {
+        SongName.displayArtist(song, organize: settings.autoOrganize)
+    }
+
+    func isFavorite(_ song: Song) -> Bool {
+        favoriteSongIds.contains(song.id)
+    }
+
+    func isDeleted(_ song: Song) -> Bool {
+        SyncLogic.isSongDeleted(song, events: deletedEvents)
+    }
+
+    func isCurrent(_ song: Song) -> Bool {
+        guard let cur = currentSong else { return false }
+        if song.id == cur.id { return true }
+        if let rep = plan.localRepByRawId[cur.id], rep == song.id { return true }
+        return false
+    }
+
+    func downloadRecord(for songId: String) -> DownloadRecord? {
+        downloads.first { $0.songId == songId }
+    }
+
+    func isDownloaded(_ song: Song) -> Bool {
+        downloadRecord(for: song.id)?.state == .done
+    }
+
+    var libraryCount: Int { plan.local.count }
+    var displayedFavoriteCount: Int { plan.favorites.count }
+    var activeDownloadCount: Int { downloads.filter { $0.state == .downloading || $0.state == .queued }.count }
+    var doneDownloadCount: Int { downloads.filter { $0.state == .done }.count }
+    var currentDeletedCount: Int {
+        SyncLogic.deletedMap(deletedEvents).values.filter { $0.isDeleted }.count
+    }
+
+    var syncStatusShort: String {
+        if syncInProgress { return "自动同步中…" }
+        if !persistedSync.lastError.isEmpty { return "自动同步未生效" }
+        if persistedSync.syncedOnce { return "自动同步" }
+        return "待同步"
+    }
+
+    var syncStatusLine: String {
+        if syncInProgress { return "自动同步中…" }
+        if !persistedSync.lastError.isEmpty {
+            return "自动同步未生效：\(persistedSync.lastError)（可手动同步）"
+        }
+        if persistedSync.syncedOnce {
+            let time = persistedSync.lastSyncAt > 0
+                ? Format.clock(Int64(persistedSync.lastSyncAt)) : "--:--"
+            return "自动同步已开启 · 已同步 \(favorites.count) 条收藏 · \(time)"
+        }
+        return "自动同步已开启 · 等待首次同步"
+    }
+
+    var themeColorScheme: ColorScheme? {
+        switch settings.theme {
+        case .system: return nil
+        case .dark: return .dark
+        case .light: return .light
+        }
+    }
+
+    // MARK: - Rebuild display (search / sort / grouping / pages)
+
+    func rebuildDisplay() {
+        let activeSongs = songs.filter { !isDeleted($0) }
+
+        // 收藏 → 当前曲库中的 song.id 集合（id 优先；旧收藏按文件名+大小回退）
+        var favIds = Set<String>()
+        if !favorites.isEmpty {
+            for song in activeSongs {
+                if favorites.contains(where: { SyncLogic.favoriteMatched($0, song: song) }) {
+                    favIds.insert(song.id)
+                }
+            }
+        }
+        favoriteSongIds = favIds
+        plan = LibraryOrganizer.buildPlan(songs: activeSongs, favoriteIds: favIds,
+                                           organize: settings.autoOrganize,
+                                           mergeSameName: settings.mergeSameName,
+                                           sortMode: settings.sortMode)
+
+        var base: [Song] = []
+        var subtitle = ""
+
+        switch page {
+        case .library:
+            if libraryTab == .local {
+                base = plan.local
+                var s = "曲库 \(plan.local.count) 首"
+                if settings.autoOrganize {
+                    s += settings.mergeSameName ? " · 同名合并" : " · 同名分开"
+                } else {
+                    s += " · 原文件名"
+                }
+                subtitle = s
+            } else {
+                base = plan.favorites
+                var s = "\(favorites.count) 条收藏"
+                if settings.mergeSameName {
+                    s += " · 合并后 \(plan.favorites.count) 首"
+                }
+                if !favorites.isEmpty { s += " · \(syncStatusShort)" }
+                subtitle = s
+            }
+        case .recent:
+            var activeMap: [String: Song] = [:]
+            for s in activeSongs where activeMap[s.id] == nil { activeMap[s.id] = s }
+            var out: [Song] = []
+            var seenRep = Set<String>()
+            for item in recent {
+                guard let song = activeMap[item.songId]
+                    ?? activeSongs.first(where: { $0.name == item.name && $0.size == item.size }) else { continue }
+                let repId = plan.localRepByRawId[song.id] ?? song.id
+                if seenRep.insert(repId).inserted {
+                    out.append(activeSongs.first(where: { $0.id == repId }) ?? song)
+                }
+            }
+            base = out
+            subtitle = "最近播放 \(out.count) 首 · 最多保留 200 首"
+        case .downloaded:
+            var out: [Song] = []
+            let done = downloads.filter { $0.state == .done }.sorted { $0.updatedAt > $1.updatedAt }
+            for rec in done {
+                if let s = activeSongs.first(where: { $0.id == rec.songId }) {
+                    out.append(s)
+                } else {
+                    out.append(Song(id: rec.songId, name: rec.name, size: rec.size))
+                }
+            }
+            base = out
+            let total = done.reduce(Int64(0)) { $0 + $1.size }
+            subtitle = "已下载 \(done.count) 首 · \(Format.size(total))"
+            if activeDownloadCount > 0 { subtitle += " · \(activeDownloadCount) 个下载中" }
+        case .deleted:
+            let map = SyncLogic.deletedMap(deletedEvents)
+            let events = map.values.filter { $0.isDeleted }.sorted { $0.at > $1.at }
+            base = events.map { Song(id: $0.songId ?? $0.key, name: $0.name, size: $0.size) }
+            subtitle = "已从曲库删除 \(events.count) 首 · 可恢复"
+        case .settings:
+            base = []
+            subtitle = ""
+        }
+
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if q.isEmpty || page == .settings {
+            visibleSongs = base
+            visibleTotal = base.count
+            visibleSubtitle = subtitle
+        } else {
+            let filtered = base.filter { song in
+                if page == .deleted {
+                    return song.name.lowercased().contains(q)
+                }
+                let title = displayTitle(song).lowercased()
+                let artist = displayArtist(song).lowercased()
+                return title.contains(q) || artist.contains(q) || song.name.lowercased().contains(q)
+            }
+            visibleSongs = filtered
+            visibleTotal = base.count
+            visibleSubtitle = "找到 \(filtered.count) 首 · \(subtitle)"
+        }
+    }
+
+    /// 当前页的定位目标（id 必须在 visibleSongs 中），触发 UI 滚动到居中。
+    func locateCurrentIfPossible() {
+        guard let cur = currentSong, page != .settings, searchText.isEmpty else { return }
+        var target: String?
+        switch page {
+        case .library:
+            if libraryTab == .local {
+                let rep = plan.localRepByRawId[cur.id] ?? cur.id
+                if plan.local.contains(where: { $0.id == rep }) { target = rep }
+            } else {
+                if let rep = plan.favoriteRepByRawId[cur.id], plan.favorites.contains(where: { $0.id == rep }) {
+                    target = rep
+                }
+            }
+        case .recent:
+            if let rep = plan.localRepByRawId[cur.id],
+               visibleSongs.contains(where: { $0.id == rep }) {
+                target = rep
+            } else if visibleSongs.contains(where: { $0.id == cur.id }) {
+                target = cur.id
+            }
+        case .downloaded:
+            if visibleSongs.contains(where: { $0.id == cur.id }) { target = cur.id }
+        case .deleted, .settings:
+            target = nil
+        }
+        guard let target else { return }
+        locateTargetId = target
+        locateTick &+= 1
+    }
+
+    /// 页面切换、返回时使用；如果当前歌就在列表里，即使不是同一版本也定位到代表行。
+    func locateExistingCurrent() {
+        locateCurrentIfPossible()
+    }
+
+    // MARK: - Favorites store persistence
+
+    func saveFavoritesLocal() {
+        guard !accountKey.isEmpty else { return }
+        StoreIO.save(PersistedFavorites(owner: accountKey, favorites: favorites,
+                                        favoriteRemoved: favoriteRemoved),
+                     to: AppPaths.favorites)
+    }
+
+    func saveDeletedLocal() {
+        guard !accountKey.isEmpty else { return }
+        StoreIO.save(PersistedDeleted(owner: accountKey, events: deletedEvents), to: AppPaths.deleted)
+    }
+
+    func saveRecent() {
+        StoreIO.save(recent, to: AppPaths.recent)
+    }
+
+    func loadAccountCaches(_ key: String) {
+        AppPaths.ensureAccountDirs(key)
+        chosenLyrics = StoreIO.load([String: LyricRecord].self, from: AppPaths.chosenLyricsFile(key)) ?? [:]
+        lyricOffsets = StoreIO.load([String: OffsetRecord].self, from: AppPaths.offsetsFile(key)) ?? [:]
+    }
+
+    func persistChosenLyrics() {
+        guard !accountKey.isEmpty else { return }
+        StoreIO.save(chosenLyrics, to: AppPaths.chosenLyricsFile(accountKey))
+    }
+
+    func persistOffsets() {
+        guard !accountKey.isEmpty else { return }
+        StoreIO.save(lyricOffsets, to: AppPaths.offsetsFile(accountKey))
+    }
+
+    func saveCurrentAccountSnapshot() {
+        guard !accountKey.isEmpty else { return }
+        StoreIO.save(PersistedAccount(key: accountKey, label: accountLabel), to: AppPaths.account)
+    }
+}
+
+extension Format {
+    static func clock(_ millis: Int64) -> String {
+        let d = Date(timeIntervalSince1970: Double(millis) / 1000.0)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "HH:mm"
+        return f.string(from: d)
+    }
+}

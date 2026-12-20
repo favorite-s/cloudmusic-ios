@@ -1,15 +1,13 @@
 import Foundation
 import WebKit
-import Combine
 
-final class SessionStore: ObservableObject {
+/// 天翼云盘网页登录 Cookie 的抓取、持久化、恢复与清理。
+@MainActor
+final class SessionStore {
     static let shared = SessionStore()
 
-    @Published var hasSession = false
-    @Published var lastError = ""
-
     private(set) var cookies: [HTTPCookie] = []
-    private let fileURL: URL
+    private let fileURL = AppPaths.session
 
     private struct StoredCookie: Codable {
         var name: String
@@ -20,101 +18,113 @@ final class SessionStore: ObservableObject {
         var expires: Double?
     }
 
-    init() {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true, attributes: nil)
-        fileURL = support.appendingPathComponent("session.json")
+    private init() {
+        AppPaths.ensureDirectories()
         restore()
     }
 
     func restore() {
         guard let data = try? Data(contentsOf: fileURL),
-              let list = try? JSONDecoder().decode([StoredCookie].self, from: data),
-              !list.isEmpty else {
-            hasSession = false
+              let list = try? JSONDecoder().decode([StoredCookie].self, from: data) else {
+            cookies = []
             return
         }
         cookies = list.compactMap { makeCookie(from: $0) }
-        for cookie in cookies {
-            HTTPCookieStorage.shared.setCookie(cookie)
-        }
-        hasSession = !cookies.isEmpty
+        for c in cookies { HTTPCookieStorage.shared.setCookie(c) }
     }
 
-    func cookieHeader() -> String {
-        cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+    func reloadFromDisk() {
+        restore()
     }
 
-    @MainActor
-    func capture() async -> Bool {
-        let all = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
-        let relevant = all.filter { $0.domain.contains("189.cn") }
-        guard !relevant.isEmpty else {
-            lastError = "没有读取到天翼云盘的会话"
-            return false
-        }
-        clearOldCookies()
-        cookies = relevant
-        for cookie in relevant {
-            HTTPCookieStorage.shared.setCookie(cookie)
-        }
-        save(relevant)
-        do {
-            _ = try await Cloud189API.shared.listFolder(folderId: "-11", pageNum: 1)
-            hasSession = true
-            lastError = ""
-            return true
-        } catch {
-            hasSession = false
-            lastError = "登录会话无效：\(error.localizedDescription)"
-            return false
-        }
-    }
-
-    func clear() {
-        hasSession = false
-        cookies = []
-        clearOldCookies()
-        try? FileManager.default.removeItem(at: fileURL)
-    }
-
-    private func clearOldCookies() {
-        if let all = HTTPCookieStorage.shared.cookies {
-            for cookie in all where cookie.domain.contains("189.cn") {
-                HTTPCookieStorage.shared.deleteCookie(cookie)
+    /// 把已保存的 Cookie 注入 WKWebsiteDataStore，重新打开登录页时保持登录态。
+    func injectIntoWebView() {
+        let list = cookies
+        guard !list.isEmpty else { return }
+        Task { @MainActor in
+            let store = WKWebsiteDataStore.default().httpCookieStore
+            for c in list {
+                await store.setCookie(c)
             }
         }
     }
 
-    private func save(_ list: [HTTPCookie]) {
-        let stored = list.map { cookie in
-            StoredCookie(
-                name: cookie.name,
-                value: cookie.value,
-                domain: cookie.domain,
-                path: cookie.path,
-                secure: cookie.isSecure,
-                expires: cookie.expiresDate?.timeIntervalSince1970
-            )
+    func hasLoginCookie() -> Bool {
+        for c in cookies where c.name == "COOKIE_LOGIN_USER" && c.value.count > 4 { return true }
+        return false
+    }
+
+    /// 所有 189.cn Cookie 拼成的请求头（去重，同名取最后一个）。
+    func cookieHeader() -> String {
+        var byName: [String: String] = [:]
+        var order: [String] = []
+        for c in cookies {
+            if byName[c.name] == nil { order.append(c.name) }
+            byName[c.name] = c.value
         }
-        if let data = try? JSONEncoder().encode(stored) {
-            try? data.write(to: fileURL, options: .atomic)
+        return order.compactMap { name in
+            guard let v = byName[name] else { return nil }
+            return "\(name)=\(v)"
+        }.joined(separator: "; ")
+    }
+
+    /// 只探测 WKWebView 当前是否有登录 Cookie，不落盘。
+    @MainActor
+    func webHasLoginCookie() async -> Bool {
+        let all = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
+        for c in all where c.domain.contains("189.cn") {
+            if c.name == "COOKIE_LOGIN_USER" && c.value.count > 4 { return true }
+        }
+        return false
+    }
+
+    /// 从 WKWebView 的 Cookie Store 读取 189.cn 的登录态并保存。
+    @MainActor
+    func captureFromWeb() async -> [HTTPCookie] {
+        let all = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
+        let relevant = all.filter { $0.domain.contains("189.cn") && !$0.value.isEmpty }
+        guard !relevant.isEmpty else { return [] }
+        cookies = relevant
+        for c in relevant { HTTPCookieStorage.shared.setCookie(c) }
+        save(relevant)
+        return relevant
+    }
+
+    func save(_ list: [HTTPCookie]) {
+        let stored = list.map { c in
+            StoredCookie(name: c.name, value: c.value, domain: c.domain, path: c.path,
+                         secure: c.isSecure, expires: c.expiresDate?.timeIntervalSince1970)
+        }
+        StoreIO.save(stored, to: fileURL)
+    }
+
+    /// 清除本机会话（退出登录 / 会话失效）。
+    func clear() {
+        cookies = []
+        for c in HTTPCookieStorage.shared.cookies ?? [] where c.domain.contains("189.cn") {
+            HTTPCookieStorage.shared.deleteCookie(c)
+        }
+        try? AppPaths.fm.removeItem(at: fileURL)
+        Task { @MainActor in
+            let store = WKWebsiteDataStore.default().httpCookieStore
+            let all = await store.allCookies()
+            for c in all where c.domain.contains("189.cn") {
+                await store.deleteCookie(c)
+            }
+            let types = WKWebsiteDataStore.allWebsiteDataTypes()
+            await WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast)
         }
     }
 
     private func makeCookie(from stored: StoredCookie) -> HTTPCookie? {
-        var properties: [HTTPCookiePropertyKey: Any] = [
+        var props: [HTTPCookiePropertyKey: Any] = [
             .name: stored.name,
             .value: stored.value,
             .domain: stored.domain,
             .path: stored.path.isEmpty ? "/" : stored.path
         ]
-        if stored.secure {
-            properties[.secure] = "TRUE"
-        }
-        if let expires = stored.expires {
-            properties[.expires] = Date(timeIntervalSince1970: expires)
-        }
-        return HTTPCookie(properties: properties)
+        if stored.secure { props[.secure] = "TRUE" }
+        if let expires = stored.expires { props[.expires] = Date(timeIntervalSince1970: expires) }
+        return HTTPCookie(properties: props)
     }
 }

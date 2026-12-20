@@ -1,0 +1,322 @@
+import XCTest
+
+final class NameLogicTests: XCTestCase {
+    func testCleanRemovesDownloaderSuffix() {
+        XCTAssertEqual(SongName.clean("许嵩 - 摄影艺术 [mqms2].mp3"), "许嵩 - 摄影艺术.mp3")
+        XCTAssertEqual(SongName.clean("许嵩 - 摄影艺术(1).mp3"), "许嵩 - 摄影艺术.mp3")
+        XCTAssertEqual(SongName.clean("  A   B  .mp3 "), "A B.mp3")
+    }
+
+    func testSplitArtistTitleAndReversedTrackNumber() {
+        let p = SongName.split("许嵩 - 摄影艺术.mp3")
+        XCTAssertEqual(p.artist, "许嵩")
+        XCTAssertEqual(p.title, "摄影艺术")
+
+        let reversed = SongName.split("01 稻香 - 周杰伦.mp3")
+        XCTAssertEqual(reversed.artist, "周杰伦")
+        XCTAssertEqual(reversed.title, "稻香")
+
+        let single = SongName.split("青狐媚.mp3")
+        XCTAssertEqual(single.artist, "")
+        XCTAssertEqual(single.title, "青狐媚")
+
+        XCTAssertEqual(SongName.trackNo("01 稻香"), 1)
+        XCTAssertEqual(SongName.trackNo("1984"), 0)
+    }
+
+    func testVersionBase() {
+        XCTAssertEqual(SongName.versionBase("起风了 (Live)"), "起风了")
+        XCTAssertEqual(SongName.versionBase("小丑面具 (2013第17届华语音乐榜中榜颁奖典礼现场)"), "小丑面具")
+        XCTAssertEqual(SongName.versionBase("清明雨上 - 现场版"), "清明雨上")
+        XCTAssertEqual(SongName.versionBase("演员"), "演员")
+        XCTAssertEqual(SongName.versionBase("(Live)"), "(Live)")
+    }
+
+    func testNonMusic() {
+        XCTAssertTrue(SongName.isNonMusic("英语听力 第3讲.mp3"))
+        XCTAssertTrue(SongName.isNonMusic("睡前故事 第12集.mp3"))
+        XCTAssertFalse(SongName.isNonMusic("许嵩 - 摄影艺术.mp3"))
+    }
+
+    private func song(_ id: String, _ name: String, _ mb: Double) -> Song {
+        Song(id: id, name: name, size: Int64(mb * 1024 * 1024))
+    }
+
+    func testMergeSameNameOffKeepsBigVersions() {
+        let songs = [
+            song("a", "许嵩 - 摄影艺术.mp3", 5.0),
+            song("b", "许嵩 - 摄影艺术 (Live).mp3", 5.2),
+            song("c", "许嵩 - 摄影艺术.flac", 20.0),
+            song("d", "许嵩 - 其他.mp3", 4.0),
+            song("e", "纯音乐 - 背景.mp3", 4.5)
+        ]
+        let plan = LibraryOrganizer.buildPlan(songs: songs, favoriteIds: [], organize: true,
+                                               mergeSameName: false, sortMode: 0)
+        XCTAssertEqual(plan.local.map { $0.id }, ["b", "c", "d", "e"])
+        XCTAssertEqual(plan.favorites.count, 0)
+    }
+
+    func testMergeSameNameOnCollapsesAllVersions() {
+        let songs = [
+            song("a", "许嵩 - 摄影艺术.mp3", 5.0),
+            song("b", "许嵩 - 摄影艺术 (Live).mp3", 5.2),
+            song("c", "许嵩 - 摄影艺术.flac", 20.0),
+            song("d", "许嵩 - 其他.mp3", 4.0)
+        ]
+        let plan = LibraryOrganizer.buildPlan(songs: songs, favoriteIds: [], organize: true,
+                                               mergeSameName: true, sortMode: 0)
+        XCTAssertEqual(plan.local.map { $0.id }, ["c", "d"])
+    }
+
+    func testFavoriteVersionIsPreferredAsRepresentative() {
+        let songs = [
+            song("a", "许嵩 - 摄影艺术.mp3", 5.0),
+            song("b", "许嵩 - 摄影艺术 (Live).mp3", 5.2),
+            song("c", "许嵩 - 摄影艺术.flac", 20.0),
+            song("d", "许嵩 - 其他.mp3", 4.0)
+        ]
+        var plan = LibraryOrganizer.buildPlan(songs: songs, favoriteIds: ["a"], organize: true,
+                                               mergeSameName: true, sortMode: 0)
+        XCTAssertEqual(plan.local.first?.id, "a")
+        XCTAssertEqual(plan.favorites.map { $0.id }, ["a"])
+        XCTAssertEqual(plan.localRepByRawId["c"], "a")
+        XCTAssertEqual(plan.favoriteRepByRawId["c"], "a")
+
+        plan = LibraryOrganizer.buildPlan(songs: songs, favoriteIds: ["a"], organize: true,
+                                           mergeSameName: false, sortMode: 0)
+        XCTAssertEqual(plan.local.map { $0.id }, ["a", "c", "d"])
+        XCTAssertEqual(plan.favorites.map { $0.id }, ["a"])
+    }
+
+    func testOrganizeOffShowsRawSongs() {
+        let songs = [
+            song("a", "英语听力 第3讲.mp3", 5.0),
+            song("b", "许嵩 - 摄影艺术 (Live).mp3", 5.2)
+        ]
+        let plan = LibraryOrganizer.buildPlan(songs: songs, favoriteIds: [], organize: false,
+                                               mergeSameName: false, sortMode: 0)
+        XCTAssertEqual(plan.local.count, 2)
+        let pair = SongName.of(songs[1], organize: false)
+        XCTAssertEqual(pair.title, "摄影艺术 (Live)")
+    }
+
+    func testSortModes() {
+        let songs = [
+            song("a", "B - 歌.mp3", 5.0),
+            song("b", "A - 歌.mp3", 7.0),
+            song("c", "C - 歌.mp3", 3.0)
+        ]
+        let title = LibraryOrganizer.sortSongs(songs, mode: 1, organize: true)
+        XCTAssertEqual(title.map { $0.id }, ["b", "a", "c"])
+        let size = LibraryOrganizer.sortSongs(songs, mode: 3, organize: true)
+        XCTAssertEqual(size.map { $0.id }, ["c", "a", "b"])
+    }
+}
+
+final class LyricsLogicTests: XCTestCase {
+    func testParseMultiTimestampAndOffset() {
+        let lrc = """
+        [ti:测试]
+        [offset:500]
+        [00:01.00]第一句
+        [00:02.500][00:10.00]第二句
+        [00:05.25]第三句
+        [00:07.00]
+        """
+        let lines = LyricsLogic.parse(lrc)
+        XCTAssertEqual(lines.map { $0.text }, ["第一句", "第二句", "第三句", "第二句"])
+        XCTAssertEqual(lines[0].time, 1.5, accuracy: 0.001)
+        XCTAssertEqual(lines[1].time, 3.0, accuracy: 0.001)
+        XCTAssertEqual(lines[2].time, 5.75, accuracy: 0.001)
+        XCTAssertEqual(lines[3].time, 10.5, accuracy: 0.001)
+    }
+
+    func testIndexAndSweepProgress() {
+        let lines = [
+            LyricLine(id: 0, time: 1.0, text: "a"),
+            LyricLine(id: 1, time: 4.0, text: "b"),
+            LyricLine(id: 2, time: 9.0, text: "c")
+        ]
+        XCTAssertEqual(LyricsLogic.index(at: 0.5, lines: lines), -1)
+        XCTAssertEqual(LyricsLogic.index(at: 1.0, lines: lines), 0)
+        XCTAssertEqual(LyricsLogic.index(at: 4.2, lines: lines), 1)
+        XCTAssertEqual(LyricsLogic.index(at: 99, lines: lines), 2)
+        XCTAssertEqual(LyricsLogic.sweepProgress(at: 2.5, index: 0, lines: lines, duration: 20), 0.5, accuracy: 0.001)
+        XCTAssertEqual(LyricsLogic.sweepProgress(at: 20, index: 2, lines: lines, duration: 20), 1.0, accuracy: 0.001)
+    }
+
+    func testUsable() {
+        XCTAssertTrue(LyricsLogic.usable("[00:01.00]a\n[00:02.00]b"))
+        XCTAssertFalse(LyricsLogic.usable("没有时间标签的歌词"))
+        XCTAssertFalse(LyricsLogic.usable("[00:01.00]只有一句"))
+    }
+}
+
+final class SyncLogicTests: XCTestCase {
+    private let t0: Int64 = 1_700_000_000_000
+
+    private func fav(_ id: String, _ at: Int64, name: String? = nil) -> FavoriteItem {
+        FavoriteItem(songId: id, name: name ?? "song-\(id).mp3", size: 1000, addedAt: at)
+    }
+
+    private func tomb(_ id: String, _ at: Int64) -> FavoriteTombstone {
+        FavoriteTombstone(songId: id, name: "song-\(id).mp3", size: 1000, removedAt: at)
+    }
+
+    func testDeletionWinsWhenTombstoneNewerThanFavorite() {
+        let local = SyncLocalState(favorites: [fav("X", 500)])
+        let remote = SharedSyncFile(favorites: [], favoriteRemoved: [tomb("X", 1000)], lyrics: [], offsets: [], deleted: [])
+        let r = SyncLogic.merge(local: local, remote: remote, hasRemote: true, legacy: false)
+        XCTAssertTrue(r.favorites.isEmpty)
+        XCTAssertEqual(r.favoriteRemoved.map { $0.songId }, ["X"])
+        XCTAssertTrue(r.favoritesChanged || r.removedChanged)
+        XCTAssertFalse(r.needsUpload)
+    }
+
+    func testReFavoriteNewerThanTombstoneWins() {
+        let local = SyncLocalState(favorites: [fav("X", 3000)], favoriteRemoved: [tomb("X", 1000)])
+        let remote = SharedSyncFile(favorites: [], favoriteRemoved: [tomb("X", 1000)], lyrics: [], offsets: [], deleted: [])
+        let r = SyncLogic.merge(local: local, remote: remote, hasRemote: true, legacy: false)
+        XCTAssertEqual(r.favorites.map { $0.songId }, ["X"])
+        XCTAssertTrue(r.favoriteRemoved.isEmpty)
+        XCTAssertTrue(r.needsUpload)
+    }
+
+    func testEqualTimestampDeletionWins() {
+        let local = SyncLocalState(favorites: [fav("X", 1000)])
+        let remote = SharedSyncFile(favorites: [], favoriteRemoved: [tomb("X", 1000)], lyrics: [], offsets: [], deleted: [])
+        let r = SyncLogic.merge(local: local, remote: remote, hasRemote: true, legacy: false)
+        XCTAssertTrue(r.favorites.isEmpty)
+        XCTAssertEqual(r.favoriteRemoved.count, 1)
+    }
+
+    func testRemoteAddIsPreservedWhenLocalDirtyOnlyByOffset() {
+        let local = SyncLocalState(
+            favorites: [fav("A", 1000)],
+            lyrics: [],
+            offsets: [OffsetRecord(id: "A", offset: 500, updatedAt: t0)],
+            dirty: true
+        )
+        let remote = SharedSyncFile(favorites: [fav("A", 1000), fav("Y", 2000)], favoriteRemoved: [],
+                                    lyrics: [], offsets: [], deleted: [])
+        let r = SyncLogic.merge(local: local, remote: remote, hasRemote: true, legacy: false)
+        XCTAssertEqual(Set(r.favorites.compactMap { $0.songId }), ["A", "Y"])
+        XCTAssertTrue(r.needsUpload)
+        XCTAssertEqual(r.offsets.first?.offset, 500)
+    }
+
+    func testOnlyLyricsLocalStillUploads() {
+        let local = SyncLocalState(lyrics: [LyricRecord(id: "A", text: "[00:01.00]hi", updatedAt: t0)])
+        let remote = SharedSyncFile()
+        let r = SyncLogic.merge(local: local, remote: remote, hasRemote: true, legacy: false)
+        XCTAssertTrue(r.needsUpload)
+        XCTAssertEqual(r.lyrics.count, 1)
+        XCTAssertTrue(r.lyricsChanged)
+    }
+
+    func testNoChangeDoesNotUpload() {
+        let remote = SharedSyncFile(favorites: [fav("A", 1000)],
+                                    favoriteRemoved: [],
+                                    lyrics: [LyricRecord(id: "A", text: "[00:01.00]hi", updatedAt: t0)],
+                                    offsets: [OffsetRecord(id: "A", offset: -500, updatedAt: t0)],
+                                    deleted: [])
+        let local = SyncLocalState(favorites: [fav("A", 1000)],
+                                   lyrics: [LyricRecord(id: "A", text: "[00:01.00]hi", updatedAt: t0)],
+                                   offsets: [OffsetRecord(id: "A", offset: -500, updatedAt: t0)],
+                                   deleted: [], dirty: false)
+        let r = SyncLogic.merge(local: local, remote: remote, hasRemote: true, legacy: false)
+        XCTAssertFalse(r.needsUpload)
+        XCTAssertFalse(r.lyricsChanged)
+        XCTAssertFalse(r.offsetsChanged)
+    }
+
+    func testRemoteNewerLyricsWins() {
+        let local = SyncLocalState(lyrics: [LyricRecord(id: "A", text: "old", updatedAt: 1000)])
+        let remote = SharedSyncFile(lyrics: [LyricRecord(id: "A", text: "new", updatedAt: 2000)])
+        let r = SyncLogic.merge(local: local, remote: remote, hasRemote: true, legacy: false)
+        XCTAssertEqual(r.lyrics.first?.text, "new")
+        XCTAssertTrue(r.lyricsChanged)
+        XCTAssertFalse(r.needsUpload)
+    }
+
+    func testSameTimestampDifferentLyricsCountsAsLocalNewer() {
+        let local = SyncLocalState(lyrics: [LyricRecord(id: "A", text: "local", updatedAt: 1000)])
+        let remote = SharedSyncFile(lyrics: [LyricRecord(id: "A", text: "remote", updatedAt: 1000)])
+        let r = SyncLogic.merge(local: local, remote: remote, hasRemote: true, legacy: false)
+        XCTAssertEqual(r.lyrics.first?.text, "local")
+        XCTAssertTrue(r.needsUpload)
+    }
+
+    func testNoRemoteFileUploadsWhenLocalHasData() {
+        let local = SyncLocalState(favorites: [fav("A", 1000)])
+        let r = SyncLogic.merge(local: local, remote: SharedSyncFile(), hasRemote: false, legacy: false)
+        XCTAssertTrue(r.needsUpload)
+        let empty = SyncLogic.merge(local: SyncLocalState(), remote: SharedSyncFile(), hasRemote: false, legacy: false)
+        XCTAssertFalse(empty.needsUpload)
+    }
+
+    func testLegacyFileAlwaysUploads() {
+        let remote = SharedSyncFile(favorites: [fav("A", 0)])
+        let local = SyncLocalState(favorites: [fav("A", 0)])
+        let r = SyncLogic.merge(local: local, remote: remote, hasRemote: true, legacy: true)
+        XCTAssertTrue(r.needsUpload)
+        XCTAssertEqual(r.favorites.first?.addedAt, 0)
+    }
+
+    func testDeletedEventMerge() {
+        let local = SyncLocalState(deleted: [DeletedEvent(songId: "A", name: "a.mp3", size: 100, deletedAt: 1000)])
+        let remote = SharedSyncFile(deleted: [DeletedEvent(songId: "A", name: "a.mp3", size: 100, restoredAt: 2000)])
+        let r = SyncLogic.merge(local: local, remote: remote, hasRemote: true, legacy: false)
+        XCTAssertEqual(r.deleted.count, 1)
+        XCTAssertFalse(r.deleted.first!.isDeleted)
+        XCTAssertTrue(r.deletedChanged)
+        XCTAssertFalse(r.needsUpload)
+
+        let local2 = SyncLocalState(deleted: [DeletedEvent(songId: "A", name: "a.mp3", size: 100, restoredAt: 3000)])
+        let r2 = SyncLogic.merge(local: local2, remote: remote, hasRemote: true, legacy: false)
+        XCTAssertTrue(r2.deleted.first!.isDeleted)
+        XCTAssertTrue(r2.needsUpload)
+
+        // 相同时间删除优先
+        let local3 = SyncLocalState(deleted: [DeletedEvent(songId: "B", name: "b.mp3", size: 100, deletedAt: 5000)])
+        let remote3 = SharedSyncFile(deleted: [DeletedEvent(songId: "B", name: "b.mp3", size: 100, restoredAt: 5000)])
+        let r3 = SyncLogic.merge(local: local3, remote: remote3, hasRemote: true, legacy: false)
+        XCTAssertTrue(r3.deleted.first!.isDeleted)
+        XCTAssertTrue(r3.needsUpload)
+    }
+
+    func testLegacyListFieldAndFileNameAlias() throws {
+        let json = """
+        {"app":"云盘音乐","format":1,"updatedAt":1,"list":[{"id":"A","fileName":"a.mp3","size":100}],
+         "favoriteRemoved":[],"lyrics":[],"lyricOffsets":[],"deleted":[]}
+        """
+        let file = try JSONDecoder().decode(SharedSyncFile.self, from: Data(json.utf8))
+        XCTAssertEqual(file.favorites.count, 1)
+        XCTAssertEqual(file.favorites[0].name, "a.mp3")
+        XCTAssertEqual(file.favorites[0].addedAt, 0)
+        XCTAssertEqual(file.favorites[0].key, "i:A")
+    }
+
+    func testFavoritesFileName() {
+        XCTAssertTrue(SyncLogic.isFavoritesFileName("云盘音乐收藏名单-20261220-103000-123.json"))
+        XCTAssertTrue(SyncLogic.isFavoritesFileName("云音乐收藏名单-20261219-163044-587.json"))
+        XCTAssertFalse(SyncLogic.isFavoritesFileName("云盘音乐收藏名单-手工备份.json"))
+        XCTAssertFalse(SyncLogic.isFavoritesFileName("云盘音乐收藏名单-20261220-103000-123.json.bak"))
+        let name = SyncLogic.fileName(at: Date(timeIntervalSince1970: 0))
+        XCTAssertTrue(SyncLogic.isFavoritesFileName(name), name)
+    }
+
+    func testFavoriteMatchByLegacyIdOrName() {
+        let song = Song(id: "new-id", name: "a.mp3", size: 1000)
+        XCTAssertTrue(SyncLogic.favoriteMatched(FavoriteItem(songId: "new-id", name: "whatever", size: 0, addedAt: 1), song: song))
+        XCTAssertTrue(SyncLogic.favoriteMatched(FavoriteItem(songId: nil, name: "a.mp3", size: 1000, addedAt: 1), song: song))
+        XCTAssertFalse(SyncLogic.favoriteMatched(FavoriteItem(songId: "old-id", name: "a.mp3", size: 999, addedAt: 1), song: song))
+    }
+
+    func testDeletedLookup() {
+        let song = Song(id: "A", name: "a.mp3", size: 100)
+        XCTAssertTrue(SyncLogic.isSongDeleted(song, events: [DeletedEvent(songId: "A", name: "a.mp3", size: 100, deletedAt: 10)]))
+        XCTAssertFalse(SyncLogic.isSongDeleted(song, events: [DeletedEvent(songId: "A", name: "a.mp3", size: 100, restoredAt: 20)]))
+        XCTAssertTrue(SyncLogic.isSongDeleted(song, events: [DeletedEvent(songId: nil, name: "a.mp3", size: 100, deletedAt: 10)]))
+    }
+}
