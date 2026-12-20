@@ -78,7 +78,8 @@ jobs:
           shot 18-settings-about -uiDemo -uiScreen settings -uiSettingsAnchor about
           shot 19-scanning -uiDemo -uiScreen scanning
           shot 20-settings-debug -uiDemo -uiScreen settings -uiSettingsAnchor debug -uiDebugServer
-          shot 21-main-playing -uiDemo -uiScreen mainplaying
+          # 这一屏会留在前台供后面的在线调试 HTTP 烟测使用，所以加 -uiDebugServer 启动服务。
+          shot 21-main-playing -uiDemo -uiScreen mainplaying -uiDebugServer
 
           # 在线调试验证：App 还停在 20-settings-debug，从 runner 通过 127.0.0.1:8899 访问 App 内 HTTP 服务。
           echo "--- online debug HTTP smoke test ---"
