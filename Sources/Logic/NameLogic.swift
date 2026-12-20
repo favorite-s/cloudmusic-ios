@@ -222,6 +222,51 @@ enum LibraryOrganizer {
         }
     }
 
+    /// 「我喜欢的」排序（三端统一最终版 · id-first）：
+    /// 1) 组内最大 addedAt（>0）的在前，按时间新 → 旧；老数据 addedAt = 0 全部垫后；
+    /// 2) 相同时间（含都为 0）不再用曲库顺序，而是稳定的跨设备键（全部 UTF-16 code unit 降序）：
+    ///    代表行 song id 字符串 → 代表行原始文件名 name → size → titleKey（最后兜底）。
+    ///    字符串比较按 UTF-16 code unit（与 Java String.compareTo / JS 字符串比较一致，不用 locale）。
+    /// 收藏页固定用这个顺序，与「本地音乐」的 sortMode 无关。
+    static func orderFavorites(_ favorites: [Song],
+                               addedAtByRepId: [String: Int64],
+                               titleKeyByRepId: [String: String] = [:]) -> [Song] {
+        let indexed = Array(favorites.enumerated())
+        return indexed.sorted { a, b in
+            let sa = a.element
+            let sb = b.element
+            let ta = max(0, addedAtByRepId[sa.id] ?? 0)
+            let tb = max(0, addedAtByRepId[sb.id] ?? 0)
+            let aHas = ta > 0
+            let bHas = tb > 0
+            if aHas != bHas { return aHas }
+            if aHas, ta != tb { return ta > tb }
+            // 同 ts：id 字符串（不转数字）→ 原文件名 → 大小 → 基础歌名键（最后兜底）。
+            let cId = utf16Descending(sa.id, sb.id)
+            if cId != 0 { return cId > 0 }
+            let cName = utf16Descending(sa.name, sb.name)
+            if cName != 0 { return cName > 0 }
+            if sa.size != sb.size { return sa.size > sb.size }
+            let titleA = titleKeyByRepId[sa.id] ?? titleKey(sa, organize: true)
+            let titleB = titleKeyByRepId[sb.id] ?? titleKey(sb, organize: true)
+            return utf16Descending(titleA, titleB) > 0
+        }.map { $0.element }
+    }
+
+    /// 按 UTF-16 code unit 比较的字典序；返回 >0 表示 lhs 排在后面（降序时 lhs 优先）。
+    private static func utf16Descending(_ lhs: String, _ rhs: String) -> Int {
+        let a = Array(lhs.utf16)
+        let b = Array(rhs.utf16)
+        let n = min(a.count, b.count)
+        if n > 0 {
+            for i in 0..<n where a[i] != b[i] {
+                return a[i] > b[i] ? 1 : -1
+            }
+        }
+        if a.count == b.count { return 0 }
+        return a.count > b.count ? 1 : -1
+    }
+
     static func titleKey(_ song: Song, organize: Bool) -> String {
         let pair = SongName.of(song, organize: true)
         let title = pair.title.isEmpty ? SongName.base(song.name) : pair.title

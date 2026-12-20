@@ -679,96 +679,65 @@ struct PlayerBar: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.colorScheme) private var scheme
 
+    private var lyricColor: Color {
+        LyricPalette.color(index: model.settings.lyricColorIndex, scheme: scheme)
+    }
+
     var body: some View {
         if let song = model.currentSong {
-            VStack(spacing: 0) {
-                GeometryReader { geo in
-                    let frac = model.duration > 0 ? min(max(model.progress / model.duration, 0), 1) : 0
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(C.surface3.opacity(0.55))
-                        Capsule().fill(C.accent).frame(width: geo.size.width * frac)
-                    }
+            // 对齐 Android 底部播放条：
+            // 旋转圆形封面 + 外圈进度描边 | 歌名 + 扫光歌词（无歌词回落到“歌手 · 大小”）
+            // | 圆形玻璃底 上一首 36 / 主题色 播放 48 / 下一首 36。不再有顶部进度线。
+            HStack(spacing: 0) {
+                Button {
+                    Haptic.tap()
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) { model.openPlayer() }
+                } label: {
+                    MiniDiscCover(song: song, image: model.currentCover,
+                                  isPlaying: model.isPlaying,
+                                  progress: model.progress, duration: model.duration,
+                                  ringColor: lyricColor)
+                        .frame(width: 42, height: 42)
+                        .contentShape(Circle())
                 }
-                .frame(height: 2)
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
+                .buttonStyle(PressScaleStyle(scale: 0.94))
+                .padding(.trailing, 10)
 
-                HStack(spacing: 8) {
-                    Button {
-                        Haptic.tap()
-                        withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
-                            model.openPlayer()
-                        }
-                    } label: {
-                        HStack(spacing: 10) {
-                            SongCover(song: song, size: 44, corner: 12)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(model.displayTitle(song))
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(C.text)
-                                    .lineLimit(1)
-                                barLyric(song)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        Haptic.tap()
-                        model.previous()
-                    } label: {
-                        Image(systemName: "backward.fill")
-                            .font(.system(size: 19, weight: .semibold))
+                Button {
+                    Haptic.tap()
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) { model.openPlayer() }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.displayTitle(song))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(C.text)
-                            .frame(width: 32, height: 42)
-                            .contentShape(Rectangle())
+                            .lineLimit(1)
+                        barLyric(song)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .buttonStyle(PressScaleStyle())
-
-                    Button {
-                        Haptic.tap()
-                        model.togglePlay()
-                    } label: {
-                        ZStack {
-                            Circle()
-                                .fill(LinearGradient(colors: [C.accent, C.accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .frame(width: 42, height: 42)
-                                .shadow(color: C.accent.opacity(0.35), radius: 8, y: 3)
-                            if model.isPreparing {
-                                ProgressView().tint(.white).scaleEffect(0.72)
-                            } else {
-                                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .offset(x: model.isPlaying ? 0 : 1.5)
-                            }
-                        }
-                    }
-                    .buttonStyle(PressScaleStyle(scale: 0.92))
-                    .disabled(model.isPreparing)
-
-                    Button {
-                        Haptic.tap()
-                        model.next()
-                    } label: {
-                        Image(systemName: "forward.fill")
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundStyle(C.text)
-                            .frame(width: 32, height: 42)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(PressScaleStyle())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 6)
-                .padding(.bottom, 7)
+                .buttonStyle(.plain)
+                .padding(.trailing, 2)
+
+                barControl("backward.fill", size: 36, icon: 13) { model.previous() }
+                    .padding(.leading, 3)
+                barControl(model.isPlaying ? "pause.fill" : "play.fill", size: 48, icon: 18, accent: true) {
+                    model.togglePlay()
+                }
+                .padding(.leading, 4)
+                .padding(.trailing, 2)
+                barControl("forward.fill", size: 36, icon: 13) { model.next() }
+                    .padding(.leading, 3)
             }
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .background(C.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .padding(.leading, 10)
+            .padding(.trailing, 10)
+            .padding(.vertical, 8)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(C.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .stroke(C.border.opacity(0.9), lineWidth: 0.8)
             )
             .shadow(color: .black.opacity(scheme == .dark ? 0.38 : 0.13), radius: 20, y: 8)
@@ -778,25 +747,133 @@ struct PlayerBar: View {
     @ViewBuilder
     private func barLyric(_ song: Song) -> some View {
         let time = model.progress + Double(model.lyricOffsetMs) / 1000.0
-        let pair = LyricsLogic.currentAndNext(lines: model.lyrics, at: time)
-        if let cur = pair.current {
-            Text(cur.text)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(LyricPalette.color(index: model.settings.lyricColorIndex, scheme: scheme))
-                .lineLimit(1)
+        let idx = LyricsLogic.index(at: time, lines: model.lyrics)
+        if idx >= 0, idx < model.lyrics.count {
+            SmoothKaraokeText(text: model.lyrics[idx].text, lineIndex: idx,
+                              lines: model.lyrics, time: time, duration: model.duration,
+                              isPlaying: model.isPlaying,
+                              active: lyricColor, base: C.sub.opacity(0.75),
+                              font: .system(size: 12, weight: .medium), lineLimit: 1)
                 .minimumScaleFactor(0.78)
-        } else if let next = pair.next {
-            Text(next.text)
-                .font(.system(size: 12.5))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else if let first = model.lyrics.first {
+            // 还没唱到第一句：显示第一句（Android 的 upcoming 行）。
+            Text(first.text)
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(C.sub)
                 .lineLimit(1)
                 .minimumScaleFactor(0.78)
+                .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            Text(model.displayArtist(song))
-                .font(.system(size: 12.5))
+            // 无歌词：回落到 歌手 · 大小（Android barSub）。
+            Text("\(model.displayArtist(song)) · \(Format.size(song.size))")
+                .font(.system(size: 12))
                 .foregroundStyle(C.sub)
                 .lineLimit(1)
+                .minimumScaleFactor(0.78)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func barControl(_ systemName: String, size: CGFloat, icon: CGFloat,
+                            accent: Bool = false, action: @escaping () -> Void) -> some View {
+        Button {
+            Haptic.tap()
+            action()
+        } label: {
+            ZStack {
+                if accent {
+                    Circle()
+                        .fill(LinearGradient(colors: [C.accent, C.accentDeep],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: size, height: size)
+                        .shadow(color: C.accent.opacity(0.32), radius: 7, y: 3)
+                    if model.isPreparing {
+                        ProgressView().tint(.white).scaleEffect(0.78)
+                    } else {
+                        Image(systemName: systemName)
+                            .font(.system(size: icon, weight: .bold))
+                            .foregroundStyle(.white)
+                            .offset(x: model.isPlaying ? 0 : 1.5)
+                    }
+                } else {
+                    Circle()
+                        .fill(C.surface2.opacity(0.95))
+                        .frame(width: size, height: size)
+                        .overlay(Circle().stroke(C.border.opacity(0.7), lineWidth: 0.8))
+                    Image(systemName: systemName)
+                        .font(.system(size: icon, weight: .semibold))
+                        .foregroundStyle(C.text)
+                }
+            }
+            .frame(width: size, height: size)
+            .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.9))
+    }
+}
+
+/// 底部播放条左侧的迷你旋转碟片：圆形封面 + 外圈进度描边（对齐 Android DiscView）。
+struct MiniDiscCover: View {
+    let song: Song
+    let image: UIImage?
+    let isPlaying: Bool
+    let progress: Double
+    let duration: Double
+    let ringColor: Color
+
+    @State private var angle: Double = 0
+    @State private var lastTick = Date()
+    private let timer = Timer.publish(every: 1.0 / 60.0, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height)
+            let stroke = max(2.5, side * 0.055)
+            let outer = side / 2 - stroke / 2 - 1
+            let disc = max(1, outer - stroke / 2 + 1)
+            let frac = duration > 0 ? min(max(progress / duration, 0), 1) : 0
+            ZStack {
+                Circle()
+                    .stroke(C.text.opacity(0.16), lineWidth: stroke)
+                    .frame(width: outer * 2, height: outer * 2)
+                Group {
+                    if let image {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        LinearGradient(colors: [C.accent.opacity(0.9), C.green.opacity(0.85)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing)
+                            .overlay(
+                                Image(systemName: "music.note")
+                                    .font(.system(size: side * 0.38, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.9))
+                            )
+                    }
+                }
+                .frame(width: disc * 2, height: disc * 2)
+                .clipShape(Circle())
+                .rotationEffect(.degrees(angle))
+                if frac > 0.001 {
+                    Circle()
+                        .trim(from: 0, to: frac)
+                        .stroke(ringColor, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: outer * 2, height: outer * 2)
+                }
+            }
+            .frame(width: side, height: side)
+            .position(x: geo.size.width / 2, y: geo.size.height / 2)
+            .onReceive(timer) { now in
+                let dt = min(0.1, max(0, now.timeIntervalSince(lastTick)))
+                lastTick = now
+                if isPlaying {
+                    angle = (angle + dt * 24.0).truncatingRemainder(dividingBy: 360)
+                }
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
     }
 }
 

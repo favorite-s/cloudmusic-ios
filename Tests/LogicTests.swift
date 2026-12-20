@@ -170,6 +170,42 @@ final class NameLogicTests: XCTestCase {
         let size = LibraryOrganizer.sortSongs(songs, mode: 3, organize: true)
         XCTAssertEqual(size.map { $0.id }, ["c", "a", "b"])
     }
+
+    func testFavoritesOrderByAddedAtNewestFirst() {
+        let songs = [song("a", "A - 甲.mp3", 5), song("b", "B - 乙.mp3", 5), song("c", "C - 丙.mp3", 5)]
+        let ordered = LibraryOrganizer.orderFavorites(
+            songs,
+            addedAtByRepId: ["a": 100, "b": 300, "c": 200],
+            titleKeyByRepId: ["a": "甲", "b": "乙", "c": "丙"]
+        )
+        XCTAssertEqual(ordered.map { $0.id }, ["b", "c", "a"])
+    }
+
+    func testFavoritesOrderZeroLastAndIdStringTieBreak() {
+        let songs = [song("1000", "D - 丁.mp3", 5), song("800", "E - 戊.mp3", 5),
+                     song("900", "A - 甲.mp3", 5), song("999", "X - 子.mp3", 5)]
+        // ts>0: "999" 与 "900" 同为 300 → id 字符串降序；ts=0: "800" 在 "1000" 前
+        // （UTF-16 字典序 "8" > "1"，不是数值比较）。
+        let ordered = LibraryOrganizer.orderFavorites(
+            songs,
+            addedAtByRepId: ["999": 300, "900": 300],
+            titleKeyByRepId: ["999": "z", "900": "a", "800": "a", "1000": "b"]
+        )
+        XCTAssertEqual(ordered.map { $0.id }, ["999", "900", "800", "1000"])
+    }
+
+    func testFavoritesOrderTieFallsBackToRawNameThenSize() {
+        // 极端异常：代表 id 相同（正常不会发生）时，才按 rawName → size 兜底。
+        let songs = [song("same", "同名 B.mp3", 5), song("same", "同名 A.mp3", 5),
+                     song("same", "同名 B.mp3", 6)]
+        let ordered = LibraryOrganizer.orderFavorites(
+            songs,
+            addedAtByRepId: ["same": 500],
+            titleKeyByRepId: ["same": "同名"]
+        )
+        XCTAssertEqual(ordered.map { $0.name }, ["同名 B.mp3", "同名 B.mp3", "同名 A.mp3"])
+        XCTAssertEqual(ordered.map { $0.size }, [6 * 1024 * 1024, 5 * 1024 * 1024, 5 * 1024 * 1024])
+    }
 }
 
 final class LyricsLogicTests: XCTestCase {

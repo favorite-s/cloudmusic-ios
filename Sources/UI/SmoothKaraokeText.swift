@@ -1,0 +1,66 @@
+import SwiftUI
+
+/// 帧级平滑的 KTV 扫光。
+///
+/// 模型里的 `progress` 每 0.1s 才更新一次（AVPlayer periodic observer），如果扫光直接用它，
+/// 填充边界就会 10Hz 一跳。这里按最近一次 progress + 经过时间外推到当前帧，
+/// 再用 `TimelineView(.animation)` 每一帧重算扫光比例——填充边界连续移动，不再一卡一卡。
+/// 暂停时不再外推（画面停住）；拖进度 / 切歌 / 改偏移时由 `time` 变化立即重新锚定。
+struct SmoothKaraokeText: View {
+    let text: String
+    let lineIndex: Int
+    let lines: [LyricLine]
+    let time: Double
+    let duration: Double
+    let isPlaying: Bool
+    let active: Color
+    let base: Color
+    let font: Font
+    var lineLimit: Int = 2
+
+    @State private var anchorTime: Double
+    @State private var anchorDate: Date
+
+    init(text: String, lineIndex: Int, lines: [LyricLine], time: Double, duration: Double,
+         isPlaying: Bool, active: Color, base: Color, font: Font, lineLimit: Int = 2) {
+        self.text = text
+        self.lineIndex = lineIndex
+        self.lines = lines
+        self.time = time
+        self.duration = duration
+        self.isPlaying = isPlaying
+        self.active = active
+        self.base = base
+        self.font = font
+        self.lineLimit = lineLimit
+        _anchorTime = State(initialValue: time)
+        _anchorDate = State(initialValue: Date())
+    }
+
+    var body: some View {
+        TimelineView(.animation(paused: !isPlaying)) { context in
+            KaraokeText(text: text,
+                        progress: sweep(at: context.date),
+                        active: active,
+                        base: base,
+                        font: font,
+                        lineLimit: lineLimit)
+        }
+        .onChange(of: time) { newValue in reanchor(newValue) }
+        .onChange(of: lineIndex) { _ in reanchor(time) }
+        .onChange(of: text) { _ in reanchor(time) }
+        .onChange(of: isPlaying) { _ in reanchor(time) }
+    }
+
+    private func reanchor(_ value: Double) {
+        anchorTime = value
+        anchorDate = Date()
+    }
+
+    private func sweep(at date: Date) -> Double {
+        // 外推最多 0.85s：即使没有拿到新 tick（缓冲/卡顿）也不会跑飞；下一次 tick 会重新锚定。
+        let elapsed = max(0, min(0.85, date.timeIntervalSince(anchorDate)))
+        let current = anchorTime + (isPlaying ? elapsed : 0)
+        return LyricsLogic.sweepProgress(at: current, index: lineIndex, lines: lines, duration: duration)
+    }
+}

@@ -95,20 +95,6 @@ struct NowPlayingView: View {
             Spacer(minLength: 2)
             SpinningDisc(image: model.currentCover, isPlaying: model.isPlaying)
                 .frame(width: coverSize, height: coverSize)
-                .contentShape(Circle())
-                .onTapGesture {
-                    Haptic.tap()
-                    withAnimation(.easeInOut(duration: 0.26)) { model.isLyricsPage = true }
-                }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 24)
-                        .onEnded { value in
-                            if value.translation.height < -36 {
-                                Haptic.tap()
-                                withAnimation(.easeInOut(duration: 0.26)) { model.isLyricsPage = true }
-                            }
-                        }
-                )
                 .padding(.top, 4)
 
             Text(model.displayTitle(song))
@@ -136,6 +122,36 @@ struct NowPlayingView: View {
 
             Spacer(minLength: 6)
         }
+        // 对齐 Android：封面页整个上半区（封面 / 标题 / 歌手 / 两行歌词 / 空白）轻点或上滑 → 歌词页。
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture { openLyricsPage() }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24)
+                .onEnded { value in
+                    if Self.isUpwardSwitch(value.translation) { openLyricsPage() }
+                }
+        )
+    }
+
+    private func openLyricsPage() {
+        guard !model.isLyricsPage else { return }
+        Haptic.tap()
+        withAnimation(.easeInOut(duration: 0.26)) { model.isLyricsPage = true }
+    }
+
+    private func closeLyricsPage() {
+        guard model.isLyricsPage else { return }
+        Haptic.tap()
+        withAnimation(.easeInOut(duration: 0.26)) { model.isLyricsPage = false }
+    }
+
+    private static func isUpwardSwitch(_ t: CGSize) -> Bool {
+        t.height < -36 && abs(t.height) > abs(t.width) * 1.2
+    }
+
+    private static func isDownwardSwitch(startY: CGFloat, _ t: CGSize) -> Bool {
+        startY < 290 && t.height > 36 && abs(t.height) > abs(t.width) * 1.2
     }
 
     @ViewBuilder private var collapsedLyrics: some View {
@@ -145,11 +161,11 @@ struct NowPlayingView: View {
             VStack(spacing: 7) {
                 if let cur = pair.current {
                     let idx = model.currentLine
-                    let sweep = LyricsLogic.sweepProgress(at: time, index: idx,
-                                                          lines: model.lyrics, duration: model.duration)
-                    KaraokeText(text: cur.text, progress: sweep,
-                                active: lyricColor, base: C.sub.opacity(0.7),
-                                font: .system(size: 21, weight: .semibold), lineLimit: 1)
+                    SmoothKaraokeText(text: cur.text, lineIndex: idx,
+                                      lines: model.lyrics, time: time, duration: model.duration,
+                                      isPlaying: model.isPlaying,
+                                      active: lyricColor, base: C.sub.opacity(0.7),
+                                      font: .system(size: 21, weight: .semibold), lineLimit: 1)
                         .minimumScaleFactor(0.76)
                         .frame(maxWidth: .infinity)
                     if let next = pair.next {
@@ -225,28 +241,38 @@ struct NowPlayingView: View {
                 lyricsScroll
             }
         }
-        .onTapGesture {
-            // 点空白处（不吞歌词行点击；行是 Button）不做操作
-        }
+        // 对齐 Android：在歌词页顶部空白区域下滑回封面（从歌词行中间下滑仍只滚歌词，不会退出）。
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24, coordinateSpace: .global)
+                .onEnded { value in
+                    if Self.isDownwardSwitch(startY: value.startLocation.y, value.translation) {
+                        closeLyricsPage()
+                    }
+                }
+        )
     }
 
     private var lyricsScroll: some View {
         GeometryReader { geo in
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
+                    let time = model.progress + offsetSeconds
                     VStack(spacing: 13) {
                         Color.clear.frame(height: max(30, geo.size.height * 0.32))
                         ForEach(model.lyrics) { line in
-                            LyricRowView(line: line,
+                            LyricRowView(line: line, lines: model.lyrics, time: time,
+                                         duration: model.duration, isPlaying: model.isPlaying,
                                          isCurrent: line.id == model.currentLine,
                                          isPast: model.currentLine >= 0 && line.id < model.currentLine,
-                                         sweep: sweepFor(line),
                                          activeColor: lyricColor)
                                 .id(line.id)
-                                .onTapGesture {
-                                    Haptic.tap()
-                                    model.seek(to: max(0, line.time - offsetSeconds), resumeIfPaused: false)
-                                }
+                                // 行内高优先级 Tap：点歌词行 = 跳转到这句；不触发外层“点空白回封面”。
+                                .highPriorityGesture(
+                                    TapGesture().onEnded {
+                                        Haptic.tap()
+                                        model.seek(to: max(0, line.time - offsetSeconds), resumeIfPaused: false)
+                                    }
+                                )
                         }
                         Color.clear.frame(height: max(30, geo.size.height * 0.42))
                     }
@@ -261,6 +287,8 @@ struct NowPlayingView: View {
                         .init(color: .clear, location: 1)
                     ], startPoint: .top, endPoint: .bottom)
                 )
+                // 对齐 Android：点歌词空白处（不是歌词行）回到封面页。
+                .onTapGesture { closeLyricsPage() }
                 .onAppear {
                     scrollToCurrent(proxy, animated: false)
                     Task { @MainActor in
@@ -281,12 +309,6 @@ struct NowPlayingView: View {
                 }
             }
         }
-    }
-
-    private func sweepFor(_ line: LyricLine) -> Double {
-        guard line.id == model.currentLine else { return 0 }
-        let time = model.progress + offsetSeconds
-        return LyricsLogic.sweepProgress(at: time, index: line.id, lines: model.lyrics, duration: model.duration)
     }
 
     private func scrollToCurrent(_ proxy: ScrollViewProxy, animated: Bool) {
@@ -329,32 +351,12 @@ struct NowPlayingView: View {
     }
 
     private var offsetRow: some View {
+        // 对齐 Android：只有「歌词 -0.5s」「歌词 +0.5s」两个胶囊（不再放中间的偏移数值）。
         HStack(spacing: 8) {
-            Spacer(minLength: 0)
             offsetPill("歌词 -0.5s") { model.adjustLyricOffset(deltaMs: -500) }
-            Button {
-                if model.lyricOffsetMs != 0 {
-                    Haptic.tap()
-                    model.resetLyricOffset()
-                }
-            } label: {
-                Text(offsetLabel)
-                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(model.lyricOffsetMs == 0 ? C.dim : lyricColor)
-                    .monospacedDigit()
-                    .frame(minWidth: 56)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(model.lyricOffsetMs == 0 ? "歌词偏移 0" : "歌词偏移 \(offsetLabel)，点按归零")
             offsetPill("歌词 +0.5s") { model.adjustLyricOffset(deltaMs: 500) }
-            Spacer(minLength: 0)
         }
-    }
-
-    private var offsetLabel: String {
-        if model.lyricOffsetMs == 0 { return "偏移 0.0s" }
-        return String(format: "偏移 %+.1fs", offsetSeconds)
+        .frame(maxWidth: .infinity)
     }
 
     private func offsetPill(_ title: String, action: @escaping () -> Void) -> some View {
@@ -371,42 +373,48 @@ struct NowPlayingView: View {
                 .overlay(Capsule(style: .continuous).stroke(C.border.opacity(0.6), lineWidth: 0.6))
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
+        .accessibilityLabel(title)
+        .accessibilityHint("长按把歌词偏移归零")
+        // 外观与 Android 一样没有中间数值；长按任一胶囊可把偏移归零（隐藏复位）。
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.45)
+                .onEnded { _ in
+                    guard model.lyricOffsetMs != 0 else { return }
+                    Haptic.tap()
+                    model.resetLyricOffset()
+                    model.showToast("歌词偏移已归零")
+                }
+        )
     }
 
     private func toolsRow(song: Song) -> some View {
+        // 对齐 Android：两个等宽纯文字按钮（换歌词 / 下载），不带图标和圆点分隔。
         HStack(spacing: 0) {
-            Spacer(minLength: 0)
             Button {
                 Haptic.tap()
                 model.openLyricSearch()
             } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "text.alignleft").font(.system(size: 12, weight: .semibold))
-                    Text("换歌词").font(.system(size: 12.5, weight: .medium))
-                }
-                .foregroundStyle(C.sub)
-                .frame(minHeight: 30)
-                .contentShape(Rectangle())
+                Text("换歌词")
+                    .font(.system(size: 12))
+                    .foregroundStyle(C.sub)
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.95))
-
-            Text("·").foregroundStyle(C.dim).padding(.horizontal, 14)
 
             Button {
                 Haptic.tap()
                 model.handleDownloadButton(song)
             } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: downloadIcon(song)).font(.system(size: 12, weight: .semibold))
-                    Text(downloadTitle(song)).font(.system(size: 12.5, weight: .medium))
-                }
-                .foregroundStyle(model.isDownloaded(song) ? C.ok : C.sub)
-                .frame(minHeight: 30)
-                .contentShape(Rectangle())
+                Text(downloadTitle(song))
+                    .font(.system(size: 12))
+                    .foregroundStyle(C.sub)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.95))
-
-            Spacer(minLength: 0)
         }
     }
 
@@ -419,16 +427,6 @@ struct NowPlayingView: View {
             return "下载中 \(pct)%"
         case .paused: return "继续下载"
         case .failed: return "重试下载"
-        }
-    }
-
-    private func downloadIcon(_ song: Song) -> String {
-        guard let rec = model.downloadRecord(for: song.id) else { return "arrow.down.circle" }
-        switch rec.state {
-        case .done: return "checkmark.circle.fill"
-        case .downloading, .queued: return "arrow.down.circle"
-        case .paused: return "arrow.down.circle"
-        case .failed: return "exclamationmark.circle"
         }
     }
 
@@ -463,31 +461,26 @@ struct NowPlayingView: View {
     }
 
     private func controlsRow(song: Song) -> some View {
+        // 对齐 Android：模式 36 / 上下一首 48（玻璃圆底）/ 播放 72（主题色圆）/ 红心 36（玻璃圆底）。
         HStack(spacing: 0) {
             Button {
                 Haptic.tap()
                 model.cyclePlayMode()
             } label: {
                 Image(systemName: modeIcon)
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(model.playMode == .order ? C.text.opacity(0.82) : C.accent)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .contentShape(Rectangle())
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(C.sub)
+                    .frame(width: 36, height: 36)
+                    .background(C.surface2.opacity(0.92), in: Circle())
+                    .overlay(Circle().stroke(C.border.opacity(0.7), lineWidth: 0.8))
+                    .contentShape(Circle())
             }
-            .buttonStyle(PressScaleStyle())
+            .buttonStyle(PressScaleStyle(scale: 0.94))
             .accessibilityLabel("播放模式：\(model.playModeName)")
+            .padding(.trailing, 6)
 
-            Button {
-                Haptic.tap()
-                model.previous()
-            } label: {
-                Image(systemName: "backward.fill")
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(C.text)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PressScaleStyle())
+            glassControl("backward.fill", size: 48, icon: 19) { model.previous() }
+                .padding(.horizontal, 18)
 
             Button {
                 Haptic.tap()
@@ -496,40 +489,48 @@ struct NowPlayingView: View {
                 ZStack {
                     Circle()
                         .fill(LinearGradient(colors: [C.accent, C.accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 68, height: 68)
-                        .shadow(color: C.accent.opacity(0.48), radius: 16, y: 7)
-                    Circle()
-                        .stroke(Color.white.opacity(0.18), lineWidth: 0.8)
-                        .frame(width: 68, height: 68)
+                        .frame(width: 72, height: 72)
+                        .shadow(color: C.accent.opacity(0.42), radius: 14, y: 6)
                     if model.isPreparing {
-                        ProgressView().tint(.white).scaleEffect(0.95)
+                        ProgressView().tint(.white).scaleEffect(1.0)
                     } else {
                         Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 27, weight: .bold))
+                            .font(.system(size: 29, weight: .bold))
                             .foregroundStyle(.white)
                             .offset(x: model.isPlaying ? 0 : 2.5)
                     }
                 }
+                .frame(width: 72, height: 72)
                 .contentShape(Circle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.92))
             .disabled(model.isPreparing)
+            .padding(.horizontal, 8)
 
-            Button {
-                Haptic.tap()
-                model.next()
-            } label: {
-                Image(systemName: "forward.fill")
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(C.text)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PressScaleStyle())
+            glassControl("forward.fill", size: 48, icon: 19) { model.next() }
+                .padding(.horizontal, 18)
 
-            HeartButton(song: song, iconSize: 24)
-                .frame(maxWidth: .infinity, minHeight: 54)
+            HeartButton(song: song, iconSize: 19, showBackground: true, backgroundDiameter: 36)
+                .padding(.leading, 8)
         }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func glassControl(_ systemName: String, size: CGFloat, icon: CGFloat,
+                              action: @escaping () -> Void) -> some View {
+        Button {
+            Haptic.tap()
+            action()
+        } label: {
+            Image(systemName: systemName)
+                .font(.system(size: icon, weight: .semibold))
+                .foregroundStyle(C.text)
+                .frame(width: size, height: size)
+                .background(C.surface2.opacity(0.92), in: Circle())
+                .overlay(Circle().stroke(C.border.opacity(0.7), lineWidth: 0.8))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle())
     }
 
     private var modeIcon: String {
@@ -570,7 +571,7 @@ struct SpinningDisc: View {
     let isPlaying: Bool
     @State private var angle: Double = 0
     @State private var lastTick = Date()
-    private let timer = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
+    private let timer = Timer.publish(every: 1.0 / 60.0, on: .main, in: .common).autoconnect()
 
     var body: some View {
         GeometryReader { geo in
@@ -632,17 +633,21 @@ struct SpinningDisc: View {
 
 struct LyricRowView: View {
     let line: LyricLine
+    let lines: [LyricLine]
+    let time: Double
+    let duration: Double
+    let isPlaying: Bool
     let isCurrent: Bool
     let isPast: Bool
-    let sweep: Double
     let activeColor: Color
 
     var body: some View {
         Group {
             if isCurrent {
-                KaraokeText(text: line.text, progress: sweep,
-                            active: activeColor, base: C.sub.opacity(0.68),
-                            font: .system(size: 21, weight: .semibold), lineLimit: 3)
+                SmoothKaraokeText(text: line.text, lineIndex: line.id, lines: lines,
+                                  time: time, duration: duration, isPlaying: isPlaying,
+                                  active: activeColor, base: C.sub.opacity(0.68),
+                                  font: .system(size: 21, weight: .semibold), lineLimit: 3)
                     .minimumScaleFactor(0.82)
             } else {
                 Text(line.text)

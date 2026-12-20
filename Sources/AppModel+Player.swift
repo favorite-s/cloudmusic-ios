@@ -330,7 +330,9 @@ extension AppModel {
                 self?.handleItemStatus(item, gen: gen)
             }
         }
-        let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
+        // 0.1s 一次（原来是 0.25s）：当前行切换 / 进度条 / 歌词滚动更跟手；
+        // 扫光本身由 SmoothKaraokeText 的 TimelineView 做帧级外推，不依赖这个频率。
+        let interval = CMTime(seconds: 0.1, preferredTimescale: 600)
         timeObserver = p.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             Task { @MainActor [weak self] in
                 self?.handleTick(time, gen: gen)
@@ -405,7 +407,7 @@ extension AppModel {
                 updateCurrentLine()
             }
             playbackSaveCounter += 1
-            if playbackSaveCounter >= 4 {
+            if playbackSaveCounter >= 10 {
                 playbackSaveCounter = 0
                 savePlaybackState()
             }

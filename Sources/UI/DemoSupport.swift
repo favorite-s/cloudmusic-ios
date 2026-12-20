@@ -198,6 +198,27 @@ extension AppModel {
         case "favorites":
             libraryTab = .favorites
             rebuildDisplay()
+        case "mainplaying":
+            // 我喜欢的 + 底部播放条（验证 2.1.0：收藏按 addedAt 新→旧；底栏碟片 / 扫光 / 圆钮）。
+            libraryTab = .favorites
+            rebuildDisplay()
+            let song = DemoSupport.songs[12]
+            currentSong = song
+            queue = plan.favorites
+            queueIndex = queue.firstIndex(where: { $0.id == song.id }) ?? 0
+            lyrics = LyricsLogic.parse(DemoSupport.lyricsText)
+            duration = 267
+            progress = 78
+            lyricOffsetMs = 0
+            currentLine = -1
+            updateCurrentLine(force: true)
+            currentCover = CoverStore.shared.cached(song)
+            currentCoverTint = currentCover?.dominantTint ?? C.defaultTint
+            isPlaying = true
+            isPreparing = false
+            isPlayerPresented = false
+            isLyricsPage = false
+            locateCurrentIfPossible()
         case "scanning":
             // 模拟「边扫边出」：当前只扫到 9 首，其余还在扫描队列中。
             songs = Array(DemoSupport.songs.prefix(9))

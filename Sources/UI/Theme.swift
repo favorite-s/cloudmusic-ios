@@ -305,7 +305,8 @@ struct PlayerSeekBar: View {
     private var range: Double { max(duration, 1) }
 
     var body: some View {
-        VStack(spacing: 2) {
+        // 对齐 Android 播放页：进度条在左、时间在右（“当前/总长” 一行），不再单独占两行。
+        HStack(spacing: 8) {
             GeometryReader { geo in
                 let w = max(geo.size.width, 1)
                 let frac = min(max(displayed / range, 0), 1)
@@ -341,14 +342,12 @@ struct PlayerSeekBar: View {
             }
             .frame(height: 24)
 
-            HStack {
-                Text(Format.time(displayed))
-                Spacer()
-                Text(Format.time(duration))
-            }
-            .font(.system(size: 11, weight: .medium, design: .rounded))
-            .foregroundStyle(C.sub)
-            .monospacedDigit()
+            Text("\(Format.time(displayed))/\(Format.time(duration))")
+                .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                .foregroundStyle(C.sub)
+                .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize()
         }
     }
 }
@@ -360,6 +359,7 @@ struct HeartButton: View {
     let song: Song
     var iconSize: CGFloat = 21
     var showBackground: Bool = false
+    var backgroundDiameter: CGFloat = 34
     @State private var pulse = false
 
     var body: some View {
@@ -376,8 +376,9 @@ struct HeartButton: View {
                 .font(.system(size: iconSize, weight: .medium))
                 .foregroundStyle(model.isFavorite(song) ? C.heart : C.sub)
                 .scaleEffect(pulse ? 1.38 : 1)
-                .frame(width: showBackground ? 34 : 32, height: showBackground ? 34 : 32)
-                .background(showBackground ? AnyShapeStyle(C.surface2.opacity(0.9)) : AnyShapeStyle(Color.clear), in: Circle())
+                .frame(width: showBackground ? backgroundDiameter : 32, height: showBackground ? backgroundDiameter : 32)
+                .background(showBackground ? AnyShapeStyle(C.surface2.opacity(0.92)) : AnyShapeStyle(Color.clear), in: Circle())
+                .overlay(showBackground ? AnyView(Circle().stroke(C.border.opacity(0.7), lineWidth: 0.8)) : AnyView(EmptyView()))
         }
         .buttonStyle(.plain)
     }
