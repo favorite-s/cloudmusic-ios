@@ -1,124 +1,124 @@
 {
-  "ms" : 2211,
+  "ms" : 2594,
   "ok" : true,
   "passed" : 17,
   "results" : [
     {
       "id" : "lx-changqing",
       "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac)；kw(取链，128k\/320k\/flac)；mg(取链，128k\/320k\/flac)；tx(取链，128k\/320k\/flac)；kg(取链，128k\/320k\/flac)",
-      "ms" : 294,
+      "ms" : 1281,
       "name" : "长青",
       "ok" : true
     },
     {
       "id" : "lx-feichangdao",
       "message" : "LX 脚本可用：wy(搜索+取链，128k\/320k\/flac\/flac24bit)；kw(搜索+取链，128k\/320k\/flac)；mg(搜索+取链，128k\/320k\/flac)；qs(搜索+取链，128k)；tx(取链，128k\/320k\/flac\/flac24bit)；kg(取链，128k\/320k\/flac\/flac24bit)",
-      "ms" : 240,
+      "ms" : 512,
       "name" : "飞长道",
       "ok" : true
     },
     {
       "id" : "lx-fish",
       "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac)；kw(取链，128k\/320k\/flac\/flac24bit)；mg(取链，128k\/320k\/flac)；tx(取链，128k\/320k\/flac\/flac24bit)；kg(取链，128k\/320k\/flac)",
-      "ms" : 394,
+      "ms" : 736,
       "name" : "鱼类",
       "ok" : true
     },
     {
       "id" : "lx-flower",
       "message" : "LX 脚本可用：wy(取链，128k)；kw(取链，128k)；mg(取链，128k)；tx(取链，128k)；kg(取链，128k)",
-      "ms" : 137,
+      "ms" : 52,
       "name" : "花",
       "ok" : true
     },
     {
       "id" : "lx-grass",
       "message" : "LX 脚本可用：kw(取链，128k)",
-      "ms" : 139,
+      "ms" : 148,
       "name" : "草",
       "ok" : true
     },
     {
       "id" : "lx-helloworld",
       "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac\/flac24bit\/hires\/atmos\/master)；kw(取链，atmos\/atmos_plus\/master\/128k\/320k\/flac\/flac24bit\/hires)；mg(取链，128k\/320k\/flac\/hires)；tx(取链，128k\/320k\/flac\/flac24bit\/hires\/atmos\/atmos_plus\/master)；kg(取链，128k\/320k\/flac\/hires\/atmos\/master)；local(取链，无音质)",
-      "ms" : 98,
+      "ms" : 12,
       "name" : "HelloWorld",
       "ok" : true
     },
     {
       "id" : "lx-huanyin",
       "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac\/flac24bit)；kw(取链，128k\/320k\/flac\/flac24bit)；mg(搜索+取链，128k\/320k)；tx(取链，128k\/320k\/flac\/flac24bit)",
-      "ms" : 160,
+      "ms" : 76,
       "name" : "欢音",
       "ok" : true
     },
     {
       "id" : "lx-huibq",
       "message" : "LX 脚本可用：wy(取链，128k\/320k)；kw(取链，128k\/320k)；mg(取链，128k\/320k)；tx(取链，128k\/320k)；kg(取链，128k\/320k)",
-      "ms" : 154,
+      "ms" : 22,
       "name" : "Huibq",
       "ok" : true
     },
     {
       "id" : "lx-hyw",
       "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac\/flac24bit)；kw(取链，128k\/320k\/flac\/flac24bit)；mg(取链，128k\/320k\/flac\/flac24bit)；qs(取链，128k\/320k\/flac)；tx(取链，128k\/320k\/flac\/flac24bit)；kg(取链，128k\/320k\/flac\/flac24bit)；bili(取链，128k\/320k)；xm(取链，128k\/320k)；ytb(取链，128k\/320k)",
-      "ms" : 182,
+      "ms" : 20,
       "name" : "HYW",
       "ok" : true
     },
     {
       "id" : "lx-jiexiang",
       "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac)；kw(取链，128k\/192k\/320k)；mg(取链，128k\/320k\/flac)；tx(取链，128k\/320k\/flac)；kg(取链，128k\/320k)",
-      "ms" : 317,
+      "ms" : 121,
       "name" : "解放香",
       "ok" : true
     },
     {
       "id" : "lx-juhe",
       "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac\/flac24bit\/master)；kw(取链，128k\/320k\/flac\/flac24bit)；mg(取链，128k\/320k\/flac\/flac24bit)；tx(取链，128k\/320k\/flac\/flac24bit)；kg(取链，128k\/320k\/flac\/flac24bit)",
-      "ms" : 883,
+      "ms" : 538,
       "name" : "JuheApi",
       "ok" : true
     },
     {
       "id" : "lx-qdy",
       "message" : "LX 脚本可用：wy(取链，24bit\/flac\/320k\/192k\/128k)；kw(取链，24bit\/flac\/320k\/192k\/128k)；mg(取链，24bit\/flac\/320k\/192k\/128k)；tx(取链，24bit\/flac\/320k\/192k\/128k)；kg(取链，24bit\/flac\/320k\/192k\/128k)；qsvip(取链，128k\/320k\/flac\/flac24bit)",
-      "ms" : 356,
+      "ms" : 211,
       "name" : "QDY",
       "ok" : true
     },
     {
       "id" : "lx-qingliang",
       "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac)；kw(取链，128k\/320k\/flac)；tx(取链，128k)；kg(取链，128k\/320k\/flac)",
-      "ms" : 115,
+      "ms" : 36,
       "name" : "清凉",
       "ok" : true
     },
     {
       "id" : "lx-suyin",
       "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac)；kw(搜索+取链，128k\/320k\/flac)；mg(搜索+取链，128k\/320k)；tx(取链，128k\/320k\/flac\/hires\/atmos\/master)",
-      "ms" : 97,
+      "ms" : 10,
       "name" : "素音",
       "ok" : true
     },
     {
       "id" : "lx-xinghai",
       "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac\/hires\/atmos\/master)；kw(取链，128k\/320k\/flac)；mg(取链，128k\/320k\/flac)；qs(取链，128k\/320k\/flac\/spatial\/hires)；tx(取链，128k\/192k\/320k\/flac\/hires\/atmos\/atmos_plus\/master)；kg(取链，128k\/320k\/flac\/hires\/atmos\/master)",
-      "ms" : 81,
+      "ms" : 19,
       "name" : "星海",
       "ok" : true
     },
     {
       "id" : "lx-xinglan",
       "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac)；kw(取链，128k\/192k\/320k\/flac\/flac24bit)；mg(取链，128k\/320k\/flac\/flac24bit\/hires\/atmos\/master)；qs(取链，128k\/320k\/flac\/spatial\/hires)；tx(取链，128k\/320k\/flac\/flac24bit\/hires\/atmos\/atmos_plus\/master)；kg(取链，128k\/320k\/flac\/hires\/atmos\/master)",
-      "ms" : 103,
+      "ms" : 15,
       "name" : "星澜",
       "ok" : true
     },
     {
       "id" : "lx-yuningxi",
       "message" : "LX 脚本可用：wy(取链，128k\/320k\/flac\/flac24bit\/hires\/atmos\/master)；kw(取链，128k\/320k\/flac\/flac24bit\/hires\/atmos\/atmos_plus\/master)；mg(取链，128k\/320k\/flac\/flac24bit\/hires)；tx(取链，128k\/320k\/flac\/flac24bit\/hires\/atmos\/atmos_plus\/master)；kg(取链，128k\/320k\/flac\/flac24bit\/hires\/atmos\/master)",
-      "ms" : 192,
+      "ms" : 93,
       "name" : "玉宁溪",
       "ok" : true
     }

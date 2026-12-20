@@ -1,4 +1,4 @@
-# 云盘音乐 · iOS 2.3.2
+# 云盘音乐 · iOS 2.3.3
 
 天翼云盘私人音乐播放器（iPhone / iOS 16+）。以 **手机版 9.17.0** 和 **电脑版 1.0.0** 的界面、功能、设置与同步标准为参考，重新写的原生 SwiftUI 版本；在 Windows 上通过 GitHub Actions 的 macOS 构建机产出**未签名 IPA**，用你自己的证书签名安装即可。
 
@@ -28,6 +28,12 @@
 历史提交：`v1.2` 是更早的云盘原型（只有扫描/播放/歌词雏形）；`v2.0.0` 为重写版；`v2.0.1` 增加「扫描边扫边出」与「局域网在线调试」；`v2.0.2` 修复 iOS ATS 配置导致的云同步 ATS 报错；`v2.1.0`（未单独发布，改动并入 2.2.0）对齐 Android 播放页手势 / 平滑扫光 / 底部播放条 / 「我喜欢的」按收藏时间排序（与 Android、PC 三方统一 id-first tie-break）；`v2.2.0` 新增本地音乐（下载 + 导入 + 歌词）、已下载管理页、设备级歌词层、云盘库按账号、退出/换号后的本地入口；`v2.2.1` 修掉播放页/歌词页卡顿、歌词空白点回封面、歌词搜索改 Android 式大卡片实时高亮、自动同步「已取消」误报，底栏封面更大进度环更细；`v2.2.2` 明确歌词修改 / 偏移一律按歌（song id）存储与同步、三端统一口径；设备层镜像仅当当前云盘库含该 id；设置→云同步增「同步提示弹窗」总开关；`v2.2.3` 首页左右滑切「云盘音乐 / 我喜欢的」、正在播放左缘右滑返回；按真机日志 + 全代码审查修点设置 / 上下滑卡顿；**`v2.2.4` 上传前重读云盘最新名单并按 id 再合并（≤3 轮，latest 稳定才上传）、远端较新歌词 / 偏移合并后当前播放立即刷新；PC 为同步基准、三端同步口径定稿**。
 
 > **2.0.2 修复重点**：iOS 10+ 的 ATS 规则里，只要 `NSAllowsArbitraryLoadsInWebContent` 等细分键存在，`NSAllowsArbitraryLoads` 就会被忽略 → `URLSession` 下载云盘同步名单里的 `http://` 直链时报 `The resource could not be loaded because the App Transport Security policy requires the use of a secure connection.`。2.0.2 去掉 `NSAllowsArbitraryLoadsInWebContent`，只保留 `NSAllowsArbitraryLoads: true`（登录页是 HTTPS，WKWebView 仍正常）。
+
+> **2.3.3 更新重点（设置返回 / 设置滚动 / 主页再提速）**：
+> - **设置返回不卡**：从设置返回云盘音乐时不再无条件 `rebuildDisplay()`（1141 首 plan + 收藏匹配 + 双页过滤 + TabView 重建）；用 `displayDirtyWhileSettings`：设置页没改显示相关数据 → 直接复用进设置前的 plan / 双页缓存（只换 visible 引用 + 定位）；改了排序/合并/收藏/删除/搜索词才重建。搜索框清空在设置页不触发 rebuild（手动 dirty）。
+> - **设置滚动不掉帧**：`page == .settings && appIsActive` 时**完全不发布 progress**（设置页不挂 PlayerBar；之前 1Hz 每秒整页重算）；设置页锁屏/退后台 `appIsActive=false` 恢复 0.25s 发布（锁屏歌词照常）；离开设置自动恢复。
+> - **主页再顺**：列表 progress 发布 0.75→**1.0s**；`SmoothKaraokeText` 外推 0.85→**1.15s** 保持底栏扫光连续；播放页仍 0.25s；保留 2.3.2 预建双页 + 原生 TabView(.page)。
+> - 构建 #50615779835（38/38）；快照 #50615784805（27 屏）；详见 `docs/VERIFICATION-2.3.3.md`。
 
 > **2.3.2 更新重点（对齐 Android ViewPager2 / 设置打开流畅 / 最终免费声明）**：
 > - **主页分页**：`云盘音乐 / 我喜欢的` 改为预建双页 + 原生 `TabView(.page)` 跟手滑动（不重建、不 buildPlan、无滑完 spring 大列表动画）；`setLibraryTab` 只换 visible 引用；搜索/收藏/删除/定位/播放队列按本页列表；不再自定义横向 DragGesture（与 Android ViewPager2 + offscreenPageLimit 1 同思路）。

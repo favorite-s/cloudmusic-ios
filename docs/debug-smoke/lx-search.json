@@ -6,7 +6,7 @@
     "欢音 · 咪咕音乐：没找到",
     "素音 · 咪咕音乐：未找到相关歌曲"
   ],
-  "ms" : 2199,
+  "ms" : 3533,
   "ok" : true,
   "query" : "晴天",
   "sample" : [
@@ -43,17 +43,17 @@
       "sourceLabel" : "飞长道"
     },
     {
-      "artist" : "晚风纯音",
-      "key" : "lx:lx-feichangdao:qs:7676337516358617115",
-      "name" : "晴天",
+      "artist" : "顾屿",
+      "key" : "lx:lx-feichangdao:qs:7660721135748745251",
+      "name" : "晴天（原版）",
       "platform" : "qs",
       "quality" : "汽水音乐 · 最高 128k",
       "sourceLabel" : "飞长道"
     },
     {
-      "artist" : "顾屿",
-      "key" : "lx:lx-feichangdao:qs:7660721135748745251",
-      "name" : "晴天（原版）",
+      "artist" : "晚风纯音",
+      "key" : "lx:lx-feichangdao:qs:7676337516358617115",
+      "name" : "晴天",
       "platform" : "qs",
       "quality" : "汽水音乐 · 最高 128k",
       "sourceLabel" : "飞长道"
@@ -75,17 +75,17 @@
       "sourceLabel" : "飞长道"
     },
     {
-      "artist" : "一枝鱼",
-      "key" : "lx:lx-feichangdao:qs:7677856022531524614",
-      "name" : "故事的小黄花",
+      "artist" : "J.sheoy",
+      "key" : "lx:lx-feichangdao:qs:7485660908549720080",
+      "name" : "晴天",
       "platform" : "qs",
       "quality" : "汽水音乐 · 最高 128k",
       "sourceLabel" : "飞长道"
     },
     {
-      "artist" : "J.sheoy",
-      "key" : "lx:lx-feichangdao:qs:7485660908549720080",
-      "name" : "晴天",
+      "artist" : "一枝鱼",
+      "key" : "lx:lx-feichangdao:qs:7677856022531524614",
+      "name" : "故事的小黄花",
       "platform" : "qs",
       "quality" : "汽水音乐 · 最高 128k",
       "sourceLabel" : "飞长道"
