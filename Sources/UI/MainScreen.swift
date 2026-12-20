@@ -18,7 +18,9 @@ struct LoggedInRoot: View {
                     } else {
                         LibraryPage()
                     }
-                    if model.currentSong != nil {
+                    // 2.3.2：对齐 Android（设置是独立页、无底栏）——设置页不挂 PlayerBar：
+                    // 去掉 60fps 扫光 / 碟片定时器与设置页每次进度刷新，打开设置更轻。
+                    if model.currentSong != nil, model.page != .settings {
                         PlayerBar()
                             .padding(.horizontal, 12)
                             .padding(.top, 2)
@@ -40,7 +42,6 @@ struct LoggedInRoot: View {
             }
         }
         .animation(.spring(response: 0.42, dampingFraction: 0.88), value: model.isPlayerPresented)
-        .animation(.spring(response: 0.38, dampingFraction: 0.9), value: model.isDrawerOpen)
         .sheet(item: $model.onlineSheet) { sheet in
             switch sheet {
             case .search:
@@ -91,9 +92,6 @@ struct LibraryPage: View {
     @State private var pendingDelete: Song?
     @State private var showSort = false
     @State private var showImporter = false
-    /// 主页左右滑切 tab 时置位：横向拖动期间 / 松手后短窗口内屏蔽行点击播放
-    /// （垂直 ScrollView 不会像拦截纵向滚动那样取消横向拖动上的 Button，之前会误触播放一首歌）。
-    @State private var horizontalSwipeActive = false
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -114,8 +112,14 @@ struct LibraryPage: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
             }
-            statusRow
-            songList
+            if model.page == .library, !model.isLocalOnlyMode {
+                // 2.3.2：对齐 Android ViewPager2 —— 两个 tab 预建双页、原生横向翻页；
+                // 不再用自定义 DragGesture + rebuildDisplay + spring 动画切换（那样每次滑完都会卡一下）。
+                libraryPager
+            } else {
+                statusRow()
+                songList()
+            }
         }
         .confirmationDialog(
             "从曲库删除？",
@@ -140,42 +144,38 @@ struct LibraryPage: View {
                 model.showToast("导入失败：\(error.localizedDescription)", isError: true)
             }
         }
-        // 对齐 Android ViewPager：在「云盘音乐 / 我喜欢的」之间左右滑切换（纵向滚动不受影响）。
-        .simultaneousGesture(libraryTabSwipe)
         // 其余子页（最近播放 / 本地音乐 / 已下载 / 已删除）与设置一致：屏幕左缘右滑返回。
         .simultaneousGesture(libraryEdgeBack)
     }
 
-    private var libraryTabSwipe: some Gesture {
-        DragGesture(minimumDistance: 24, coordinateSpace: .global)
-            .onChanged { value in
-                let dx = value.translation.width
-                let dy = value.translation.height
-                if abs(dx) > 16, abs(dx) > abs(dy) * 1.3, !horizontalSwipeActive {
-                    horizontalSwipeActive = true
-                }
+    /// Android ViewPager2 等价：预建「云盘音乐 / 我喜欢的」两页，系统原生横向翻页（跟手），
+    /// 滑完只更新轻量 tab 状态 & visible 引用，不 buildPlan、不重建 1000+ 行列表。
+    private var libraryPager: some View {
+        TabView(selection: Binding(
+            get: { model.libraryTab },
+            set: { newTab in
+                guard newTab != model.libraryTab else { return }
+                Haptic.tap()
+                model.setLibraryTab(newTab)
             }
-            .onEnded { value in
-                // 保持到松手后一小段时间：即使行上的 Button 先/后收到 touch-up，也不会误触播放。
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    horizontalSwipeActive = false
-                }
-                guard model.page == .library, !model.isLocalOnlyMode else { return }
-                let dx = value.translation.width
-                let dy = value.translation.height
-                guard abs(dx) > max(64, abs(dy) * 1.5) else { return }
-                if dx < 0, model.libraryTab == .local {
-                    Haptic.tap()
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                        model.setLibraryTab(.favorites)
-                    }
-                } else if dx > 0, model.libraryTab == .favorites {
-                    Haptic.tap()
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                        model.setLibraryTab(.local)
-                    }
-                }
-            }
+        )) {
+            libraryTabPage(.local, songs: model.libraryLocalSongs,
+                           subtitle: model.libraryLocalSubtitle, total: model.libraryLocalTotal)
+                .tag(LibraryTab.local)
+            libraryTabPage(.favorites, songs: model.libraryFavoriteSongs,
+                           subtitle: model.libraryFavoriteSubtitle, total: model.libraryFavoriteTotal)
+                .tag(LibraryTab.favorites)
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func libraryTabPage(_ tab: LibraryTab, songs: [Song], subtitle: String, total: Int) -> some View {
+        VStack(spacing: 0) {
+            statusRow(tab: tab, subtitle: subtitle)
+            songList(tab: tab, songs: songs, total: total, isActive: model.libraryTab == tab)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var libraryEdgeBack: some Gesture {
@@ -441,8 +441,9 @@ struct LibraryPage: View {
 
     // MARK: Status row
 
-    private var statusRow: some View {
-        HStack(spacing: 8) {
+    private func statusRow(tab: LibraryTab? = nil, subtitle: String? = nil) -> some View {
+        let activeTab = tab ?? model.libraryTab
+        return HStack(spacing: 8) {
             if model.isScanning {
                 ProgressView().scaleEffect(0.65).tint(C.accent)
                 Text("正在扫描… 已发现 \(model.scanFound) 首 · \(model.scanFolders) 个文件夹")
@@ -451,14 +452,14 @@ struct LibraryPage: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             } else {
-                Text(model.scanFailed && !model.scanMessage.isEmpty ? model.scanMessage : model.visibleSubtitle)
+                Text(model.scanFailed && !model.scanMessage.isEmpty ? model.scanMessage : (subtitle ?? model.visibleSubtitle))
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(model.scanFailed ? C.amber : C.sub)
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
             }
             Spacer(minLength: 0)
-            if model.page == .library, model.libraryTab == .favorites, !model.isScanning {
+            if model.page == .library, activeTab == .favorites, !model.isScanning {
                 Button {
                     Haptic.tap()
                     model.requestManualSync()
@@ -508,17 +509,21 @@ struct LibraryPage: View {
 
     // MARK: List
 
-    private var songList: some View {
-        ScrollViewReader { proxy in
+    private func songList(tab: LibraryTab? = nil, songs: [Song]? = nil,
+                          total: Int? = nil, isActive: Bool = true) -> some View {
+        let list = songs ?? model.visibleSongs
+        let count = total ?? list.count
+        let activeTab = tab ?? model.libraryTab
+        return ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 LazyVStack(spacing: 2) {
                     if model.page == .downloaded {
                         activeDownloadsPanel
                     }
-                    if model.visibleSongs.isEmpty {
-                        emptyView
+                    if list.isEmpty {
+                        emptyView(tab: activeTab)
                     } else {
-                        ForEach(Array(model.visibleSongs.enumerated()), id: \.element.id) { index, song in
+                        ForEach(Array(list.enumerated()), id: \.element.id) { index, song in
                             Group {
                                 if model.page == .deleted {
                                     DeletedSongRow(song: song)
@@ -527,13 +532,13 @@ struct LibraryPage: View {
                                             index: model.page == .library ? index + 1 : nil,
                                             page: model.page,
                                             isCurrent: model.isCurrent(song),
-                                            onPlay: { play(song) },
+                                            onPlay: { play(song, in: list) },
                                             onDelete: { pendingDelete = song })
                                 }
                             }
                             .id(song.id)
                         }
-                        listFooter
+                        listFooter(total: count)
                     }
                 }
                 .padding(.top, 2)
@@ -541,20 +546,21 @@ struct LibraryPage: View {
             }
             .scrollDismissesKeyboard(.immediately)
             .onChange(of: model.locateTick) { _ in
-                scrollToLocated(proxy, animated: true)
+                if isActive { scrollToLocated(proxy, animated: true, songs: list) }
             }
             .onAppear {
+                guard isActive else { return }
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 120_000_000)
-                    scrollToLocated(proxy, animated: false)
+                    scrollToLocated(proxy, animated: false, songs: list)
                 }
             }
         }
     }
 
-    private func scrollToLocated(_ proxy: ScrollViewProxy, animated: Bool) {
+    private func scrollToLocated(_ proxy: ScrollViewProxy, animated: Bool, songs: [Song]) {
         guard let id = model.locateTargetId,
-              model.visibleSongs.contains(where: { $0.id == id }) else { return }
+              songs.contains(where: { $0.id == id }) else { return }
         if animated {
             withAnimation(.easeInOut(duration: 0.38)) {
                 proxy.scrollTo(id, anchor: .center)
@@ -564,22 +570,20 @@ struct LibraryPage: View {
         }
     }
 
-    private func play(_ song: Song) {
-        // 主页左右滑切「云盘音乐 / 我喜欢的」时不要误判成点歌。
-        guard !horizontalSwipeActive else { return }
+    private func play(_ song: Song, in songs: [Song]? = nil) {
         Haptic.tap()
         searchFocused = false
         withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
-            model.playSong(song, in: model.visibleSongs)
+            model.playSong(song, in: songs ?? model.visibleSongs)
             model.isLyricsPage = false
             model.openPlayer()
         }
     }
 
-    @ViewBuilder private var listFooter: some View {
+    @ViewBuilder private func listFooter(total: Int) -> some View {
         VStack(spacing: 5) {
             if !model.isScanning {
-                Text("已显示全部 \(model.visibleSongs.count) 首")
+                Text("已显示全部 \(total) 首")
                     .font(.system(size: 11.5, weight: .medium, design: .rounded))
                     .foregroundStyle(C.dim)
             }
@@ -601,7 +605,7 @@ struct LibraryPage: View {
         .padding(.bottom, 8)
     }
 
-    @ViewBuilder private var emptyView: some View {
+    @ViewBuilder private func emptyView(tab: LibraryTab? = nil) -> some View {
         if !model.searchText.isEmpty {
             EmptyStateView(icon: "magnifyingglass", title: "没有找到相关歌曲",
                            message: "「\(model.searchText)」没有匹配结果，换个关键词试试。",
@@ -622,7 +626,7 @@ struct LibraryPage: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 70)
-                } else if model.libraryTab == .local {
+                } else if (tab ?? model.libraryTab) == .local {
                     EmptyStateView(icon: "icloud.and.arrow.down", title: "曲库是空的",
                                    message: "点右上角「扫描」，读取天翼云盘根目录里的音乐文件（mp3 / flac / m4a 等）。",
                                    actionTitle: "开始扫描", action: { Task { await model.scan() } })
@@ -692,8 +696,8 @@ struct SongRow: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            // 用 TapGesture 而不是 Button：纵向 ScrollView 不会取消横向拖动上的 Button，
-            // 配合 LibraryPage.horizontalSwipeActive 一起避免左右滑切 tab 时误点歌。
+            // 用 TapGesture 而不是 Button：列表在原生分页 TabView 里横向翻页时 TapGesture 会随拖动失效，
+            // 不会像 Button 那样在横向滑动结束时误触播放。
             HStack(spacing: 9) {
                 if let index {
                     Text("\(index)")

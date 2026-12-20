@@ -19,7 +19,7 @@ enum AppPage: Equatable {
     case settings
 }
 
-enum LibraryTab: Equatable {
+enum LibraryTab: Hashable {
     case local
     case favorites
 }
@@ -33,8 +33,8 @@ struct ExportedFile: Identifiable {
 final class AppModel: ObservableObject {
     static let shared = AppModel()
 
-    static let appVersion = "2.3.1"
-    static let appBuild = "46"
+    static let appVersion = "2.3.2"
+    static let appBuild = "47"
 
     // MARK: Auth
     @Published var authState: AuthState = .checking
@@ -81,6 +81,13 @@ final class AppModel: ObservableObject {
     @Published var visibleSongs: [Song] = []
     @Published var visibleTotal = 0
     @Published var visibleSubtitle = ""
+    /// 2.3.2：对齐 Android ViewPager2 —— 两个 tab 的列表都预先算好，左右滑只做原生翻页 / 轻量换引用，不再在滑完时 rebuildDisplay。
+    @Published var libraryLocalSongs: [Song] = []
+    @Published var libraryFavoriteSongs: [Song] = []
+    @Published var libraryLocalTotal = 0
+    @Published var libraryFavoriteTotal = 0
+    @Published var libraryLocalSubtitle = ""
+    @Published var libraryFavoriteSubtitle = ""
     @Published var locateTick = 0
     @Published var locateTargetId: String?
 
@@ -490,19 +497,55 @@ final class AppModel: ObservableObject {
 
     func setLibraryTab(_ tab: LibraryTab) {
         guard libraryTab != tab else { return }
+        let wasLibrary = page == .library
         libraryTab = tab
         page = .library
-        rebuildDisplay()
+        if wasLibrary {
+            // 2.3.2：两个 tab 的列表已预建 —— 只换 visible 引用（无 buildPlan / 无 rebuild）。
+            applyLibraryTabSelection()
+        } else {
+            rebuildDisplay()
+        }
         locateCurrentIfPossible()
         scheduleCloudFolderRefresh(reason: "tab")
+    }
+
+    /// 预建双页后，切 tab 只更新当前 visible（playSong 队列 / /songs / 状态条仍读 visibleSongs）。
+    func applyLibraryTabSelection() {
+        guard page == .library else { return }
+        if libraryTab == .local {
+            visibleSongs = libraryLocalSongs
+            visibleTotal = libraryLocalTotal
+            visibleSubtitle = libraryLocalSubtitle
+        } else {
+            visibleSongs = libraryFavoriteSongs
+            visibleTotal = libraryFavoriteTotal
+            visibleSubtitle = libraryFavoriteSubtitle
+        }
+    }
+
+    private func filterLibrarySongs(_ base: [Song], q: String) -> [Song] {
+        guard !q.isEmpty else { return base }
+        return base.filter { song in
+            displayTitle(song).lowercased().contains(q)
+                || displayArtist(song).lowercased().contains(q)
+                || song.name.lowercased().contains(q)
+        }
     }
 
     func openLibraryTabFromDrawer(_ tab: LibraryTab) {
         selectPage(.library, tab: tab)
     }
 
-    func openDrawer() { isDrawerOpen = true }
-    func closeDrawer() { isDrawerOpen = false }
+    // 抽屉动画只包住抽屉自身（不再用 LoggedInRoot 的 .animation(value: isDrawerOpen)）：
+    // 之前从抽屉点设置时，抽屉关闭与整页 LibraryPage→SettingsView 切换在同一个 spring 事务里，
+    // 1140 行列表被隐式动画参与布局 → 打开设置明显卡一下。现在设置页即时切换、不做大列表过渡动画。
+    func openDrawer() {
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.9)) { isDrawerOpen = true }
+    }
+    func closeDrawer() {
+        withAnimation(.easeInOut(duration: 0.2)) { isDrawerOpen = false }
+    }
 
     func openPlayer() {
         guard currentSong != nil else { return }
@@ -640,6 +683,38 @@ final class AppModel: ObservableObject {
             plan.favorites = LibraryOrganizer.favoriteDisplaySongs(plan: plan, activeSongs: activeSongs,
                                                                    favoriteIds: favoriteSongIds,
                                                                    favorites: favorites)
+        }
+
+        // 2.3.2（对齐 Android ViewPager2 的预建双页）：云盘音乐 / 我喜欢的 两个列表一次算好，
+        // 左右滑与点 tab 都不再 rebuildDisplay / buildPlan —— 只换引用（TabView.page 原生翻页）。
+        if page == .library {
+            let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            var localSub = "曲库 \(plan.local.count) 首"
+            if settings.autoOrganize {
+                localSub += settings.mergeSameName ? " · 同名合并" : " · 同名分开"
+            } else {
+                localSub += " · 原文件名"
+            }
+            var favSub = "\(favorites.count) 条收藏"
+            if settings.mergeSameName { favSub += " · 合并后 \(plan.favorites.count) 首" }
+            if !favorites.isEmpty { favSub += " · \(syncStatusShort)" }
+
+            libraryLocalSongs = filterLibrarySongs(plan.local, q: q)
+            libraryFavoriteSongs = filterLibrarySongs(plan.favorites, q: q)
+            libraryLocalTotal = plan.local.count
+            libraryFavoriteTotal = plan.favorites.count
+            libraryLocalSubtitle = q.isEmpty ? localSub : "找到 \(libraryLocalSongs.count) 首 · \(localSub)"
+            libraryFavoriteSubtitle = q.isEmpty ? favSub : "找到 \(libraryFavoriteSongs.count) 首 · \(favSub)"
+            if libraryTab == .local {
+                visibleSongs = libraryLocalSongs
+                visibleTotal = libraryLocalTotal
+                visibleSubtitle = libraryLocalSubtitle
+            } else {
+                visibleSongs = libraryFavoriteSongs
+                visibleTotal = libraryFavoriteTotal
+                visibleSubtitle = libraryFavoriteSubtitle
+            }
+            return
         }
 
         var base: [Song] = []

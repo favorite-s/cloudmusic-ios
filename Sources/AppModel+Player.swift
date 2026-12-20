@@ -437,9 +437,10 @@ extension AppModel {
             if abs(sec - progress) > 0.05 {
                 // 性能：progress 是 @Published（AppModel 是 EnvironmentObject），每发布一次会让
                 // 整个列表 / 设置页重算。播放页内 0.25s 一次（自动居中、锁屏歌词要跟手）；
-                // 列表页 0.5s、设置页 0.75s 发布一次 —— 底栏扫光由 TimelineView 外推（最多 0.85s）不受影响。
+                // 列表页 0.75s 发布一次（底栏扫光由 TimelineView 外推 ≤0.85s 仍连续）；
+                // 设置页已不挂 PlayerBar，1.0s 一次（只影响锁屏歌词最多 1s 延迟）。
                 let now = Date().timeIntervalSince1970
-                let minInterval: TimeInterval = isPlayerPresented ? 0 : (page == .settings ? 0.75 : 0.5)
+                let minInterval: TimeInterval = isPlayerPresented ? 0 : (page == .settings ? 1.0 : 0.75)
                 if now - lastProgressPublishAt >= minInterval {
                     lastProgressPublishAt = now
                     progress = sec

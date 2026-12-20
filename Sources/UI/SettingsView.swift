@@ -516,10 +516,10 @@ struct SettingsView: View {
             }
 
             if model.settings.showHints {
-                hintText("云盘音乐是个人出于兴趣做的免费工具：无广告、无会员功能，不接受捐赠与商业合作。音乐文件来自你自己的天翼云盘，App 只读取你自己账号下的文件。")
+                hintText("云盘音乐是个人出于兴趣做的免费工具：无广告、无会员功能，不接受商业合作。音乐文件来自你自己的天翼云盘，App 只读取你自己账号下的文件。")
             }
 
-            Text("免费工具 · 无广告 / 无会员 · 不接受捐赠与商业合作")
+            Text("免费工具 · 无广告 / 无会员 · 不接受商业合作")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(C.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
