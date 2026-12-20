@@ -1128,7 +1128,7 @@ struct DrawerOverlay: View {
                                    selected: model.page == .recent) {
                                 Haptic.tap(); model.selectPage(.recent)
                             }
-                            navRow(icon: "arrow.down.circle", title: "本地音乐", count: model.doneDownloadCount,
+                            navRow(icon: "arrow.down.circle", title: "本地音乐", count: model.localMediaCount,
                                    selected: model.page == .localMusic) {
                                 Haptic.tap(); model.selectPage(.localMusic)
                             }
