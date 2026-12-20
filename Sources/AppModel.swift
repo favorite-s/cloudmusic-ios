@@ -141,6 +141,16 @@ final class AppModel: ObservableObject {
     var syncDebounceTask: Task<Void, Never>?
     var syncRetryTask: Task<Void, Never>?
     var periodicSyncTask: Task<Void, Never>?
+    // B：云端文件树 canonical → 前台轻量 list `/云盘音乐` 合并（不新增共享字段、不做删除）。
+    var cloudFolderRefreshTimerTask: Task<Void, Never>?
+    var cloudFolderRefreshTask: Task<Void, Never>?
+    var cloudFolderRefreshRunning = false
+    var cloudFolderRefreshLastAt: TimeInterval = 0
+    var cloudFolderRefreshLastReason = ""
+    var cloudFolderRefreshLastAdded = 0
+    var cloudFolderRefreshLastUpdated = 0
+    var cloudFolderRefreshLastFiles = 0
+    var appIsActive = true
     var syncRetryCount = 0
     var syncGeneration = 0
     var syncIsRunning = false
@@ -234,6 +244,7 @@ final class AppModel: ObservableObject {
         }
         setupSystemObservers()
         startPeriodicSyncTimer()
+        startCloudFolderRefreshTimer()
         // 在线调试服务：默认开启；登录态失效时也能用（方便排查登录）。
         syncDebugServer()
 
@@ -311,6 +322,8 @@ final class AppModel: ObservableObject {
     func activateAccount(brief: CloudBriefInfo, isNewLogin: Bool) async {
         let label = brief.userAccount.isEmpty ? brief.nickname : brief.userAccount
         applyAccountIdentity(key: brief.encryptAccount, label: label)
+        startCloudFolderRefreshTimer()
+        scheduleCloudFolderRefresh(reason: "account", force: true)
         DiagLog.log("auth", "account active key=\(brief.encryptAccount.prefix(8))… label=\(label) new=\(isNewLogin)")
 
         if songs.isEmpty {
@@ -466,6 +479,8 @@ final class AppModel: ObservableObject {
         isDrawerOpen = false
         rebuildDisplay()
         locateCurrentIfPossible()
+        // B：打开云盘音乐（首页 / 从设置等返回）时轻量刷新 /云盘音乐。
+        if target == .library { scheduleCloudFolderRefresh(reason: "open") }
     }
 
     func setLibraryTab(_ tab: LibraryTab) {
@@ -474,6 +489,7 @@ final class AppModel: ObservableObject {
         page = .library
         rebuildDisplay()
         locateCurrentIfPossible()
+        scheduleCloudFolderRefresh(reason: "tab")
     }
 
     func openLibraryTabFromDrawer(_ tab: LibraryTab) {

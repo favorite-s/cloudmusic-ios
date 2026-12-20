@@ -489,3 +489,43 @@ final class SyncLogicTests: XCTestCase {
         XCTAssertTrue(SyncLogic.isSongDeleted(song, events: [DeletedEvent(songId: nil, name: "a.mp3", size: 100, deletedAt: 10)]))
     }
 }
+
+final class CloudFolderRefreshLogicTests: XCTestCase {
+    func testAddsByFileIDUpdatesNameSizeAndNeverDeletes() {
+        // 本地扫描根是云盘根 `/`，不是 `/云盘音乐` → 目录里没出现的老歌不能被删。
+        let songs = [
+            Song(id: "A", name: "旧名.flac", size: 100),
+            Song(id: "B", name: "保留.mp3", size: 200)
+        ]
+        let files = [
+            CloudRefreshFile(id: "A", name: "新名.flac", size: 120),
+            CloudRefreshFile(id: "C", name: "新上传.m4a", size: 1_800_000),
+            CloudRefreshFile(id: "D", name: "封面.jpg", size: 5000),
+            CloudRefreshFile(id: "C", name: "重复.md5.m4a", size: 1_800_000)
+        ]
+        let plan = CloudFolderRefreshLogic.merge(songs: songs, files: files)
+        XCTAssertEqual(plan.added, 1)
+        XCTAssertEqual(plan.updated, 1)
+        XCTAssertEqual(plan.songs.map(\.id), ["A", "B", "C"])
+        XCTAssertEqual(plan.songs[0].name, "新名.flac")
+        XCTAssertEqual(plan.songs[0].size, 120)
+        XCTAssertEqual(plan.songs[1].name, "保留.mp3") // 没在目录里也保留（不收敛删除）
+        XCTAssertEqual(plan.songs[2].name, "新上传.m4a")
+    }
+
+    func testSameFileIDNoChangeAndSizeFilters() {
+        let songs = [Song(id: "A", name: "a.mp3", size: 100)]
+        let same = CloudFolderRefreshLogic.merge(songs: songs, files: [CloudRefreshFile(id: "A", name: "a.mp3", size: 100)])
+        XCTAssertEqual(same.added, 0)
+        XCTAssertEqual(same.updated, 0)
+        XCTAssertEqual(same.songs, songs)
+        // 小文件（新上传的 320k m4a 可 <2MB）允许；>150MB 或非音频忽略。
+        let plan = CloudFolderRefreshLogic.merge(songs: songs, files: [
+            CloudRefreshFile(id: "S", name: "小.m4a", size: 900_000),
+            CloudRefreshFile(id: "H", name: "大.flac", size: 160 * 1024 * 1024),
+            CloudRefreshFile(id: "T", name: "readme.txt", size: 100)
+        ])
+        XCTAssertEqual(plan.added, 1)
+        XCTAssertEqual(plan.songs.last?.id, "S")
+    }
+}

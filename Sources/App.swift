@@ -51,6 +51,7 @@ struct RootView: View {
             if phase == .active {
                 model.onAppBecameActive()
             } else if phase == .background || phase == .inactive {
+                model.onAppEnteredBackground()
                 model.savePlaybackOnBackground()
             }
         }

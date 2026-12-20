@@ -19,6 +19,7 @@ extension AppModel {
     }
 
     func onAppBecameActive() {
+        appIsActive = true
         if !DemoSupport.isDemo, settings.debugServerEnabled,
            !DebugServer.shared.isRunning, !DebugServer.shared.isStarting {
             DebugServer.shared.start()
@@ -28,6 +29,8 @@ extension AppModel {
         if page == .localMusic { refreshLocalMusic(); rebuildDisplay() }
         guard authState == .loggedIn else { return }
         refreshCacheStats()
+        // B：回到前台立即轻量刷新 /云盘音乐，并恢复 20s 定时器。
+        onAppBecameActiveCloudRefresh()
         if needsForegroundSyncCheck(threshold: 60) {
             scheduleSync(delay: 0.3)
         }
@@ -200,6 +203,8 @@ extension AppModel {
                     syncAgain = false
                     scheduleSync(delay: 0.3)
                 }
+                // B：收藏同步完成后轻量刷新 /云盘音乐（不新增共享字段）。
+                if finishedOK { scheduleCloudFolderRefresh(reason: "sync") }
             }
         }
 

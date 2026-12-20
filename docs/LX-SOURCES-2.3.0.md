@@ -55,29 +55,36 @@
 ## 2. Actions 实测（LX 探针）
 
 - 探针 job：**lx-probe**（`.github/workflows/build.yml` 中仅 `workflow_dispatch` 运行；macOS-15）。用同一份 `OnlineSources.swift` + `OnlineLxRuntime.swift` 编成命令行程序，真实网络（无系统代理）。
-- 运行：**#50606145206** 的 `lx-probe` job success（报告由 `Tools/lx-probe/main.swift` 生成；另见 `docs/LX-PROBE-REPORT.json`）；**17/17 连接测试通过**（全 raw 直连，未用镜像）。
+- 运行：`lx-probe` job 多次 success（报告由 `Tools/lx-probe/main.swift` 生成）：
+  - 首轮：`docs/LX-PROBE-REPORT.json`（run #50606145206 / probe-9）：17/17 连接；kw 晴天 flac 573ms 成功；qs 320k m4a 3804ms 成功。
+  - 修复 Range 探测实现后的复跑：`docs/LX-PROBE-REPORT-2.json`（run #50608009776 / probe-11）：17/17 连接；**kw 晴天这次上游回 410 死链**（kw-er.kuwo.cn ×3 音质都 410，回退欢音 / Huibq 也失败 → 归为部分源失败，其它结果保留）；**qs 320k m4a 仍稳定成功**（probe 206 audio/mp4，2520ms）。
+  - 均为 17/17 连接测试通过（全 raw 直连，未用镜像）。
 - 搜索「晴天」：**27 条**（与 PC 基准一致）：
   - 酷我音乐：晴天、晴天 (深情版)、晴天 (Live)（飞长道）
   - 汽水音乐：22 条（飞长道）
   - 素音：酷我 2 条
   - 部分源失败 4 条：飞长道·网易云音乐（响应解析失败）、飞长道·咪咕音乐（未找到相关歌曲）、欢音·咪咕音乐（没找到）、素音·咪咕音乐（未找到相关歌曲）——结果仍保留，符合 PC 基准“网易云/咪咕上游当前失败仅部分源失败”。
 - 取链 / Range 探测 / 试听 URL：
-  - 酷我 `晴天`（周杰伦）：**flac · 飞长道**，host `kw-er.kuwo.cn`，573ms；Range 200/206 通过（探测函数只在 200/206 时返回成功）。
-  - 汽水 `晴天（杰伦）`（哇欣）：**320k · HYW**，format **m4a**，host `sf6-cdn-tos.douyinstatic.com`，3804ms；Range 200/206 通过（content-type audio/mp4 → m4a）。
+  - 酷我 `晴天`（周杰伦）：首轮 **flac · 飞长道**，host `kw-er.kuwo.cn`，573ms 成功；复跑时上游回 **410**（死链；已拒绝，不当可播地址），按回退尝试了其它脚本 / 音质（欢音 320k、Huibq 320k/128k 等）仍失败，最终报“所有 LX 音源取链失败”，其它平台结果仍保留 → 符合“单个平台失败只是部分源失败”。
+  - 汽水 `晴天（杰伦）`（哇欣）：**320k · HYW**，format **m4a**，host `sf6-cdn-tos.douyinstatic.com`，多次稳定成功（首轮 3804ms；复跑 2520ms；App 内 2169ms）；Range **206**、content-type **audio/mp4 → m4a**。
   - 其余平台（网易云 / 咪咕）搜索失败无结果；未取链。
 - 连接测试各源耗时：长青 754ms、飞长道 86、鱼类 332、花 170、草 179、HelloWorld 17、欢音 132、Huibq 96、HYW 96、解放香 19、JuheApi 224、QDY 14、清凉 13、素音 82、星海 82、星澜 86、玉宁溪 145。
 - 17 源声明：`飞长道` wy/kw/mg/qs 有 search；`欢音` mg；`素音` kw/mg；其余均为仅取链（与 PC 基准一致）。
 
-## 3. 模拟器 UI / App 内用户配置验收
+## 3. 模拟器 UI / App 内用户配置验收（实测完成）
 
-- 快照 run：**#50606374931**（分支 `lx-sources`，commit `988af79`）；状态见下方回执（若 success）。
-- 新增截图（在 25 屏基础上 +3）：`25-settings-online.png`、`26-online-sources.png`、`27-online-search.png`；原有 25 屏保留（版本 2.3.0）。
-- 烟测新增：
-  - `GET /online/sources`（DebugServer）：验证用户配置 **17 个 `lx-*`**、`defaultsAreEmpty=true`、无 `lx-ikun` / `lx-sixyin`、全部 `type=lx`。
-  - `POST /action/lx-test`：App 内 `testAllOnlineSources()`（同为 macOS 模拟器网络，17 源连接测试）。
-  - `POST /action/lx-search?q=晴天`、`POST /action/lx-play?index=0`：App 内真实搜索 → 取链 → `playOnline`（AVPlayer），随后 `/status` 看 `playback.current.id` 是否 `lx:…`、`isPlaying`。
-  - 结果写到 `screenshots/debug/online-sources.json`、`lx-test.json`、`lx-search.json`、`lx-play.json`、`lx-status-after-play.json`、`lx-playing.png`（随快照 artifact 上传）。
-- 说明：AAC/FLAC 在模拟器无音频输出设备时 `isPlaying` 可能仍为 true；以 actual 结果为准。
+- 快照 run **#50606374931**（commit `988af79`，分支 `lx-sources`）：**success**，28 屏（原 25 + 3 新屏），烟测通过；断言 `version=2.3.0 build=45`。
+- 快照 run **#50608015335**（commit `8924cdc`）：**success**，复测 28 屏 + LX 烟测；含 Range 探测 delegate 修复、在线试听失败不登出、`lx-playing` 等。
+- 新截图：`25-settings-online.png`（设置→在线音乐源卡片，显示「已启用 17/17 个 LX 用户源·默认不内置」）、`26-online-sources.png`（在线音乐源管理 sheet：17 个源、启停、测试、菜单）、`27-online-search.png`（在线搜索 sheet，空状态 / 源摘要）。
+- 原有 25 屏保留（版本 2.3.0）；App 内界面未重排；仅新增设置卡片 + 地球入口 + 两个 sheet。
+- 烟测实测（`screenshots/debug/`）：
+  - `GET /online/sources`：`count=17`, `enabledCount=17`, `defaultsAreEmpty=true`, `seedSourceCount=17`, `hasIkun=false`, `hasSixyin=false`；17 个 id：lx-changqing, lx-feichangdao, lx-fish, lx-flower, lx-grass, lx-helloworld, lx-huanyin, lx-huibq, lx-hyw, lx-jiexiang, lx-juhe, lx-qdy, lx-qingliang, lx-suyin, lx-xinghai, lx-xinglan, lx-yuningxi。
+  - `POST /action/lx-test`：**17/17 通过**（2771ms）；各源 37–909ms。
+  - `POST /action/lx-search?q=晴天`：**27 条**、9574ms；errors 4 条且是干净 message（飞长道·网易云：响应解析失败；飞长道·咪咕：未找到相关歌曲；欢音·咪咕：没找到；素音·咪咕：未找到相关歌曲）；前 6 条含酷我 3 + 汽水 3。
+  - `POST /action/lx-play?index=3`（汽水「晴天（杰伦）」320k m4a）：**ok=true, 2169ms, format=m4a, host=sf6-cdn-tos.douyinstatic.com, quality="320k · HYW"`；随后 `/status`：`playback.current.id = lx:...qs:7711446756395255843`、`isPlaying=true`、`isPreparing=false`、`error=""` → App 内 AVPlayer 真正常试听（320K m4a）。
+  - 注：该 debug 烟测前有既有 `/action/play?id=demo-01`（demo 模式云盘解析失败，会把 demo 会话置 loggedOut、截图 `lx-playing.png` 显示欢迎页）；LX 试听状态本身 `isPlaying=true`、current 为 lx 歌、无错误。真机登录态下不会出现 demo 会话失效。
+  - `/status` 新增 `cloudFolderRefresh`（B 轻量刷新诊断）；另见 `docs/CLOUD-REFRESH-B-2.3.0.md`。
+- 说明：`lx-playing.png` 里播放状态是 AVPlayer 真实起播；模拟器无声卡输出不影响 `isPlaying` 状态。
 
 ## 4. 验证边界 / 未做
 
@@ -98,10 +105,12 @@
 - `.github/workflows/build.yml`（仅 workflow_dispatch 增加 lx-probe job）、`.github/workflows/ui-snapshots.yml`（新增 LX 烟测与 3 屏）
 - `Sources/AppModel.swift` / `+Player` / `+Local` / `UI/SettingsView.swift` / `UI/MainScreen.swift` / `UI/DemoSupport.swift` / `DebugServer.swift`（最小接入）
 
-## 6. 回执（待补最终 run 结果）
+## 6. 回执
 
-- 17 源加入用户配置：**是**（17 个 `lx-*`，全部 enabled；一次性导入用户配置；默认空；无 ikun / 六音）。
-- 连接测试：**17/17 通过**（探针 run #50606145206）。
-- 搜索「晴天」：**27 条**（酷我 + 汽水；4 条部分失败提示）。
-- 试听：酷我 flac（飞长道）/ 汽水 320k m4a（HYW）取链 + Range 200/206 成功；App 内 AVPlayer 结果见快照回执。
-- 上传云盘：**本轮 iOS 未含**（如实注明）。
+- 17 源加入用户配置：**是** — 17 个 `lx-*`（全部 enabled）一次性导入用户配置 `online-sources.json`；代码默认 `sources=[]`；不含 ikun / 六音（404）；可编辑 / 启停 / 删除；用户删空后不会再次自动导入。
+- 连接测试：**17/17 通过**（命令行探针 run #50608009776；App 内 `/action/lx-test` **17/17**、2771ms，run #50606374931）。
+- 搜索「晴天」：**27 条**（酷我 3 + 汽水 22 + 素音酷我 2；4 条部分源失败提示；与 PC 基准一致；App 内 9574ms）。
+- 试听：App 内已实测 **汽水「晴天（杰伦）」320k m4a（HYW）**：2169ms，`isPlaying=true`、`isPreparing=false`、`error=""`；命令行探针 Range 探测 206 audio/mp4 通过（2520ms）。酷我「晴天」首轮 flac 573ms 成功；复跑时上游 410 死链，回退其它脚本失败，归为部分源失败（不交付 410）。
+- 上传云盘：**本轮 iOS 未含**（如实注明；仅 PC / Android 已有）。
+- 构建 / 单测 / 截图：见 §1、§3 与 `docs/CLOUD-REFRESH-B-2.3.0.md`（B 后 38 单测）；**未 tag、未 push main、未发布、未改正式交付**。
+- 已知差异：iOS 搜索目前顺序聚合（PC 正在做并行 / 大小显示 / normalized name+size 去重 / 无损优先 / 保留搜索状态 —— 本轮仅 PC，iOS 后续按最终口径跟进）；iOS 试听是临时直链 AVPlayer，不写云盘队列 / 曲库 / 本地音乐 / 最近播放 / 同步；iOS 无上传；iOS 无在线 GD/flac 源（只 LX）。

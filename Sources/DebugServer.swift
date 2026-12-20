@@ -305,7 +305,7 @@ final class DebugServer: ObservableObject {
                 return Self.jsonError(500, "截图失败：当前没有可用的前台窗口")
             case "/action/scan", "/action/sync", "/action/play", "/action/pause", "/action/resume",
                  "/action/toggle", "/action/next", "/action/prev", "/action/seek",
-                 "/action/lx-test", "/action/lx-search", "/action/lx-play":
+                 "/action/lx-test", "/action/lx-search", "/action/lx-play", "/action/cloud-refresh":
                 return Self.jsonError(405, "这是动作接口，请使用 POST", hint: "curl -X POST http://<手机IP>:8899\(path)")
             default:
                 return Self.jsonError(404, "未知路径：\(path)", hint: "GET / 查看可用接口")
@@ -352,6 +352,8 @@ final class DebugServer: ObservableObject {
                 return await actionLxSearch(query)
             case "/action/lx-play":
                 return await actionLxPlay(query)
+            case "/action/cloud-refresh":
+                return await actionCloudRefresh()
             default:
                 return Self.jsonError(404, "未知动作：\(path)", hint: "GET / 查看可用接口")
             }
@@ -489,6 +491,26 @@ final class DebugServer: ObservableObject {
         } catch {
             return Self.jsonError(502, "LX 试听失败：\(error.localizedDescription)")
         }
+    }
+
+    /// B 轻量刷新 `/云盘音乐` 的手动触发（真机验收 / 调试用）。
+    @MainActor
+    private func actionCloudRefresh() async -> HTTPResponse {
+        let m = AppModel.shared
+        let before = m.songs.count
+        await m.refreshCloudFolderLight(reason: "debug")
+        return Self.jsonResponse([
+            "ok": true,
+            "songsBefore": before,
+            "songsAfter": m.songs.count,
+            "added": m.cloudFolderRefreshLastAdded,
+            "updated": m.cloudFolderRefreshLastUpdated,
+            "files": m.cloudFolderRefreshLastFiles,
+            "reason": m.cloudFolderRefreshLastReason,
+            "scanRootIsCloudMusicFolder": false,
+            "deletionApplied": false,
+            "note": "iOS 扫描根=云盘根 /，按 B 口径只增改不删；失败只写 DiagLog"
+        ], pretty: true)
     }
 
     // MARK: - Payloads
@@ -633,7 +655,18 @@ final class DebugServer: ObservableObject {
             "sync": sync,
             "cache": cache,
             "settings": settings,
-            "debugServer": debug
+            "debugServer": debug,
+            "cloudFolderRefresh": [
+                "running": m.cloudFolderRefreshRunning,
+                "lastReason": m.cloudFolderRefreshLastReason,
+                "lastAdded": m.cloudFolderRefreshLastAdded,
+                "lastUpdated": m.cloudFolderRefreshLastUpdated,
+                "lastFiles": m.cloudFolderRefreshLastFiles,
+                "lastAt": m.cloudFolderRefreshLastAt,
+                "appIsActive": m.appIsActive,
+                "scanRoot": "/",
+                "deletionApplied": false
+            ]
         ]
     }
 

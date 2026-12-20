@@ -285,6 +285,38 @@ final class CloudClient {
         return out
     }
 
+    /// 根目录下指定名称的文件夹（轻量刷新 `/云盘音乐` 用；只分页读根目录，不全盘扫描）。
+    func findRootFolder(named name: String) async throws -> CloudFile? {
+        let target = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var page = 1
+        while page <= 20 {
+            let r = try await listFolder(folderId: "-11", pageNum: page, pageSize: 60)
+            if let hit = r.folders.first(where: { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) == target }) {
+                return hit
+            }
+            let got = r.files.count + r.folders.count
+            if let count = r.count, page * 60 >= count { break }
+            if got < 60 { break }
+            page += 1
+        }
+        return nil
+    }
+
+    /// 某个文件夹的全部文件（只该目录，不递归、不扫全盘）；用于上传后跨端互见的 B 轻量刷新。
+    func listFolderAllFiles(folderId: String, pageSize: Int = 100) async throws -> [CloudFile] {
+        var out: [CloudFile] = []
+        var page = 1
+        while page <= 50 {
+            let r = try await listFolder(folderId: folderId, pageNum: page, pageSize: pageSize)
+            out.append(contentsOf: r.files.filter { !$0.isFolder })
+            let got = r.files.count + r.folders.count
+            if let count = r.count, page * pageSize >= count { break }
+            if got < pageSize { break }
+            page += 1
+        }
+        return out
+    }
+
     // MARK: - Download URL resolution
 
     private static func stripLimitRate(_ input: String) -> String {

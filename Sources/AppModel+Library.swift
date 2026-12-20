@@ -142,6 +142,8 @@ extension AppModel {
         restorePlaybackIfNeeded()
         locateCurrentIfPossible()
         refreshCacheStats()
+        // B：全盘扫描刚结束，顺手做一次轻量目录刷新（通常无新增；只增改不删）。
+        scheduleCloudFolderRefresh(reason: "scan", force: true)
         showToast(ordered.isEmpty ? "扫描完成，云盘里没有找到可播放的音乐" : "扫描完成，共 \(ordered.count) 首")
         scheduleSync(delay: 0.4)
     }

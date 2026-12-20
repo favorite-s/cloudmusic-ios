@@ -112,7 +112,8 @@ extension AppModel {
     /// 试听：临时 `lx:` 歌曲，用解析好的直链直接 AVPlayer 播放；不改云盘队列、不写库 / 本地音乐 / 最近播放。
     @MainActor
     func playOnline(track: OnlineSearchTrack, resolved: OnlineResolvedTrack) {
-        let songID = "lx:" + track.key
+        // track.key 已经是 `lx:<sourceId>:<platform>:<id>`（sourceId 本身以 lx- 开头）；不要再拼 "lx:"。
+        let songID = track.key
         let ext = resolved.format.isEmpty ? "m4a" : resolved.format
         var fileName = track.name
         if (fileName as NSString).pathExtension.isEmpty { fileName += "." + ext }
