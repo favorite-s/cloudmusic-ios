@@ -137,6 +137,22 @@ final class NameLogicTests: XCTestCase {
         let pureNumber = Song(id: "9277", name: "北岛诗-9277.mp3", size: 2_900_000,
                               artist: "北岛诗", title: "9277")
         XCTAssertEqual(SongName.displayTitle(pureNumber, organize: true), "9277")
+
+        // 用户澄清：不是给 9277 特判“不整理”；像之前那样整理，只要新规则别误杀正常歌名。
+        // 9277 本体（无后缀）不动；9277(1)/(2) 仍按原有 clean/同名合并去重；带广告的 _3 不因新规则被改。
+        XCTAssertEqual(SongName.clean("北岛诗-9277(1).mp3"), "北岛诗-9277.mp3")
+        XCTAssertEqual(SongName.displayTitle(pureNumber, organize: true), "9277")
+        let adTitle = Song(id: "ad", name: "深七-9277☆免费资源微信kisslixu_3.mp3", size: 5_700_000,
+                           artist: "深七", title: "9277☆免费资源微信kisslixu_3")
+        XCTAssertEqual(SongName.displayTitle(adTitle, organize: true), "9277☆免费资源微信kisslixu_3")
+        let stems = [
+            Song(id: "9277a", name: "北岛诗-9277.mp3", size: 2_900_000, artist: "北岛诗", title: "9277"),
+            Song(id: "9277b", name: "北岛诗-9277(1).mp3", size: 2_900_000, artist: "北岛诗", title: "9277"),
+            Song(id: "9277c", name: "北岛诗-9277(2).mp3", size: 2_900_000, artist: "北岛诗", title: "9277")
+        ]
+        let stemPlan = LibraryOrganizer.buildPlan(songs: stems, favoriteIds: [], organize: true,
+                                                    mergeSameName: true, sortMode: 0)
+        XCTAssertEqual(stemPlan.local.count, 1)
     }
 
     func testNonMusic() {
