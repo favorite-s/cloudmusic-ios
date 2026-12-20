@@ -86,3 +86,43 @@ jobs:
             /tmp/ios-build.log
             /tmp/ios-logic-tests.log
           if-no-files-found: ignore
+
+  lx-probe:
+    # 仅手动 dispatch 时跑（测试用；push main 的正式构建不会跑）。不改发布流程。
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compile LX probe (shared runtime sources)
+        run: |
+          set -o pipefail
+          mkdir -p lx-probe-out
+          swiftc -O \
+            -o lx-probe-out/lx-probe \
+            Sources/OnlineSources.swift Sources/OnlineLxRuntime.swift Sources/Storage.swift \
+            Tools/lx-probe/main.swift 2>&1 | tee lx-probe-out/compile.log
+
+      - name: Run 17-source connection + search + resolve probe
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./lx-probe-out/lx-probe Sources/Resources/lx-sources-seed.json lx-probe-out/report.json 2>&1 | tee lx-probe-out/run.log || true
+
+      - name: Show report summary
+        if: always()
+        run: |
+          echo '--- report.json ---'
+          cat lx-probe-out/report.json 2>/dev/null || true
+          echo '--- compile.log tail ---'
+          tail -40 lx-probe-out/compile.log 2>/dev/null || true
+
+      - name: Upload LX probe report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lx-probe-report
+          path: lx-probe-out
+          if-no-files-found: ignore
