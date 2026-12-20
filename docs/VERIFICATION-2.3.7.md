@@ -32,8 +32,9 @@
 
 ## 2. 验证（2.3.7）
 
-- 构建：**#50626050789**（commit `6fd016a`）**success**，**45/45 单测**（原 44 + `AppSettingsDefaultTests.testMergeSameNameDefaultsTrueAndExplicitFalsePreserved`）；IPA **2,425,332 字节** SHA-256 `2395e4b38258d1926cc57244da9eae7a52e793750720b5136d292ef74346acce`；zip 2,413,329 字节 SHA-256 `c104ea516017c5a47f829e24b14cc46707bbb985ee07e9a133da59df1850a054`（测试包，不发布）。
-- 快照：#50626056928（commit `6fd016a`）→ 待填（27 屏；关注 `14-settings-library` 合并同名默认开、`12-search` 搜索输入框、`24-lyric-search`）。
+- 构建：**#50626050789**（commit `6fd016a`）success，45/45 单测；随后发现设置页提示仍写「默认关闭」→ 改文案（commit `09845c0`），最终构建 **#50627116735**（commit `09845c0`）**success，45/45 单测**（原 44 + `AppSettingsDefaultTests.testMergeSameNameDefaultsTrueAndExplicitFalsePreserved`）；最终 IPA **2,425,331 字节** SHA-256 `d40f700cc9a8a8d68c6e3385079b66423c92dbfec95a000271ed956ef25292a9`；zip 2,413,371 字节 SHA-256 `1454052d3daf38ed43301cb05daf76d816754a488ebe67b764dc51027d3acc84`（测试包，不发布）。
+- 快照：**#50627122947**（commit `09845c0`，最终文案）**success**，**27 屏**；`14-settings-library.png` 验证「合并同名歌曲」默认开启 + 提示「默认开启」；`12-search.png` 验证新 `LibrarySearchBar`（搜索「许嵩」正常显示 11 条/曲库 18 首）；`24-lyric-search.png` 综合排序/时长保留；LX 烟测 17/17、晴天 27 条 3989ms、qs 320k m4a 7122ms `isPlaying=true` `error=""`。
+  - 之前 #50626056928（6fd016a）也 27 屏成功，但设置提示仍写「默认关闭」→ 已改文案并重跑（本表为最终 #50627122947）。
 - 真机待验（需装 2.3.7）：
   1. 播放已下载歌曲 → 换歌词/改偏移 → 等自动同步 → 云端名单的 `lyrics/lyricOffsets` 不应出现该 songId；同步日志 `lyr/off` 数不包含设备歌；另一台设备改该歌账号行后，已下载设备本地词/偏移不变。
   2. 云盘在线歌曲（未下载）改词/偏移 → 仍进共享名单并同步；收藏已下载歌曲仍同步。

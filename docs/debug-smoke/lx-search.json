@@ -6,7 +6,7 @@
     "欢音 · 咪咕音乐：没找到",
     "素音 · 咪咕音乐：未找到相关歌曲"
   ],
-  "ms" : 1535,
+  "ms" : 3989,
   "ok" : true,
   "query" : "晴天",
   "sample" : [
@@ -75,8 +75,8 @@
       "sourceLabel" : "飞长道"
     },
     {
-      "artist" : "晴天",
-      "key" : "lx:lx-feichangdao:qs:7402972976926672911",
+      "artist" : "J.sheoy",
+      "key" : "lx:lx-feichangdao:qs:7485660908549720080",
       "name" : "晴天",
       "platform" : "qs",
       "quality" : "汽水音乐 · 最高 128k",
@@ -91,8 +91,8 @@
       "sourceLabel" : "飞长道"
     },
     {
-      "artist" : "J.sheoy",
-      "key" : "lx:lx-feichangdao:qs:7485660908549720080",
+      "artist" : "晴天",
+      "key" : "lx:lx-feichangdao:qs:7402972976926672911",
       "name" : "晴天",
       "platform" : "qs",
       "quality" : "汽水音乐 · 最高 128k",
