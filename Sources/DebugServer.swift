@@ -407,6 +407,7 @@ final class DebugServer: ObservableObject {
 
     // MARK: - LX online sources (debug / Actions test only)
 
+    @MainActor
     private static func onlineSourcesPayload() -> [String: Any] {
         let m = AppModel.shared
         let list: [[String: Any]] = m.onlineSources.sources.map { s in

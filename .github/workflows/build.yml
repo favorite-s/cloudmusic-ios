@@ -111,8 +111,8 @@ jobs:
           set -o pipefail
           set +e
           ./lx-probe-out/lx-probe Sources/Resources/lx-sources-seed.json lx-probe-out/report.json 2>&1 | tee lx-probe-out/run.log
-          echo "probe exit: ${PIPESTATUS[0]}"
-          ls -la lx-probe-out
+          echo "probe exit: ${PIPESTATUS[0]}" | tee -a lx-probe-out/run.log
+          ls -la lx-probe-out | tee -a lx-probe-out/run.log
 
       - name: Show report summary
         if: always()

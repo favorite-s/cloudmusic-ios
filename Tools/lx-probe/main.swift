@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 // macOS 命令行探针：用同一份 OnlineLxRuntime.swift 实测 17 个 LX 用户源（连接 / 搜索 / 取链）。
 // 不参与 App 构建；只用于 GitHub Actions LX 探针。
@@ -14,6 +15,7 @@ func writeReport(_ report: [String: Any], to path: String?) {
 }
 
 func runProbe() async {
+    setvbuf(stdout, nil, _IONBF, 0)
     let args = CommandLine.arguments
     let seedPath = args.count > 1 ? args[1] : "Sources/Resources/lx-sources-seed.json"
     let outPath = args.count > 2 ? args[2] : "/tmp/lx-probe-report.json"
