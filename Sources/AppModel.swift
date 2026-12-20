@@ -627,7 +627,7 @@ final class AppModel: ObservableObject {
         case .localMusic:
             // 本地音乐 = 下载歌曲 + 歌词（设备级，不跟账号）；「已下载」= 下载管理 / 文件。
             let done = downloadedDoneSongs()
-            base = done
+            base = LibraryOrganizer.sortSongs(done, mode: settings.sortMode, organize: settings.autoOrganize)
             subtitle = "本地音乐 \(done.count) 首 · 设备本机 · 下载的歌曲与歌词"
         case .downloaded:
             // 云盘手动下载（设备级）：不依赖当前账号云盘库；记录在、文件在就能看/播。
