@@ -38,6 +38,26 @@ struct NowPlayingView: View {
         .onAppear {
             model.updateNowPlayingInfo()
         }
+        // 对齐 iOS 系统返回手势：从屏幕左侧边缘向右滑 → 退出正在播放（封面页 / 歌词页都生效）。
+        // NowPlayingView 是 ZStack 覆盖层（不是 NavigationStack），系统自带的 interactivePopGesture 不适用，
+        // 这里补一个同样的左缘右滑；纵向滚动歌词 / 顶部下滑 / 上滑进歌词仍由各自手势处理。
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 18, coordinateSpace: .global)
+                .onEnded { value in
+                    if Self.isEdgeBackSwipe(value) {
+                        Haptic.tap()
+                        withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+                            model.dismissPlayer()
+                        }
+                    }
+                }
+        )
+    }
+
+    private static func isEdgeBackSwipe(_ value: DragGesture.Value) -> Bool {
+        value.startLocation.x <= 36
+            && value.translation.width > 64
+            && abs(value.translation.width) > abs(value.translation.height) * 1.4
     }
 
     // MARK: - Top bar

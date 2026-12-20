@@ -129,6 +129,29 @@ struct LibraryPage: View {
                 model.showToast("导入失败：\(error.localizedDescription)", isError: true)
             }
         }
+        // 对齐 Android ViewPager：在「云盘音乐 / 我喜欢的」之间左右滑切换（纵向滚动不受影响）。
+        .simultaneousGesture(libraryTabSwipe)
+    }
+
+    private var libraryTabSwipe: some Gesture {
+        DragGesture(minimumDistance: 24, coordinateSpace: .global)
+            .onEnded { value in
+                guard model.page == .library, !model.isLocalOnlyMode else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard abs(dx) > max(64, abs(dy) * 1.5) else { return }
+                if dx < 0, model.libraryTab == .local {
+                    Haptic.tap()
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                        model.setLibraryTab(.favorites)
+                    }
+                } else if dx > 0, model.libraryTab == .favorites {
+                    Haptic.tap()
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                        model.setLibraryTab(.local)
+                    }
+                }
+            }
     }
 
     // MARK: Header
