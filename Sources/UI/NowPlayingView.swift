@@ -44,7 +44,11 @@ struct NowPlayingView: View {
         .simultaneousGesture(
             DragGesture(minimumDistance: 18, coordinateSpace: .global)
                 .onEnded { value in
-                    if Self.isEdgeBackSwipe(value) {
+                    guard Self.isEdgeBackSwipe(value) else { return }
+                    // 像系统返回一样逐级回退：歌词页 → 封面页；封面页 → 返回首页。
+                    if model.isLyricsPage {
+                        closeLyricsPage()
+                    } else {
                         Haptic.tap()
                         withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
                             model.dismissPlayer()
