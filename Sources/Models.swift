@@ -276,7 +276,9 @@ enum PlayMode: Int, Codable, CaseIterable {
 struct AppSettings: Codable, Equatable {
     var showHints: Bool = true
     var autoOrganize: Bool = true
-    var mergeSameName: Bool = false
+    /// 2.3.7 三端统一默认值：合并同名默认开（Android mergeDuplicates 默认 true；PC 已改 true）。
+    /// 已保存用户显式设置（包括 false）仍按保存值，不会被覆盖。
+    var mergeSameName: Bool = true
     var preload: Bool = true
     var cacheLimitMB: Int = 150
     /// 同步 Toast / 弹窗总开关（设置里显示为「同步提示弹窗」；保留旧字段名兼容已有设置）。
@@ -296,7 +298,7 @@ struct AppSettings: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         showHints = (try? c.decode(Bool.self, forKey: .showHints)) ?? true
         autoOrganize = (try? c.decode(Bool.self, forKey: .autoOrganize)) ?? true
-        mergeSameName = (try? c.decode(Bool.self, forKey: .mergeSameName)) ?? false
+        mergeSameName = (try? c.decode(Bool.self, forKey: .mergeSameName)) ?? true
         preload = (try? c.decode(Bool.self, forKey: .preload)) ?? true
         cacheLimitMB = (try? c.decode(Int.self, forKey: .cacheLimitMB)) ?? 150
         autoSyncToast = (try? c.decode(Bool.self, forKey: .autoSyncToast)) ?? true

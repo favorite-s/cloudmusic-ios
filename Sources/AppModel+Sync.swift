@@ -151,8 +151,13 @@ extension AppModel {
         favorites = result.favorites
         favoriteRemoved = result.favoriteRemoved
         deletedEvents = result.deleted
-        chosenLyrics = Dictionary(uniqueKeysWithValues: result.lyrics.map { ($0.id, $0) })
-        lyricOffsets = Dictionary(uniqueKeysWithValues: result.offsets.map { ($0.id, $0) })
+        // 2.3.7：账号共享歌词/偏移里即使还有设备歌曲（旧版本镜像 / 其它端旧数据）也不落进账号层；
+        // 设备歌曲只在 deviceLyrics 里保存。收藏不在此过滤（收藏仍跟账号）。
+        let deviceIDs = deviceOwnedLyricIDs()
+        chosenLyrics = Dictionary(uniqueKeysWithValues: result.lyrics.filter { !deviceIDs.contains($0.id) }
+            .map { ($0.id, $0) })
+        lyricOffsets = Dictionary(uniqueKeysWithValues: result.offsets.filter { !deviceIDs.contains($0.id) }
+            .map { ($0.id, $0) })
         saveFavoritesLocal()
         saveDeletedLocal()
         persistChosenLyrics()
@@ -241,10 +246,13 @@ extension AppModel {
             }
             if wasDirty && persistedSync.changedAt != startedChangedAt { return }
 
+            // 2.3.7：账号→设备层「只补空」迁移（旧版本下载的歌曲若设备层还空，先保住账号已有词/偏移），
+            // 再做设备行过滤；之后的远端合并不会覆盖设备层。
+            migrateAllDownloadedLyricsToDeviceIfNeeded()
             let localState = SyncLocalState(favorites: favorites,
                                             favoriteRemoved: favoriteRemoved,
-                                            lyrics: Array(chosenLyrics.values),
-                                            offsets: Array(lyricOffsets.values),
+                                            lyrics: accountSyncLyrics(),
+                                            offsets: accountSyncOffsets(),
                                             deleted: deletedEvents,
                                             dirty: persistedSync.dirty)
             var result = SyncLogic.merge(local: localState, remote: remote, hasRemote: hasRemote, legacy: legacy)
@@ -288,8 +296,8 @@ extension AppModel {
                     }
                     let latestLocalState = SyncLocalState(favorites: favorites,
                                                           favoriteRemoved: favoriteRemoved,
-                                                          lyrics: Array(chosenLyrics.values),
-                                                          offsets: Array(lyricOffsets.values),
+                                                          lyrics: accountSyncLyrics(),
+                                                          offsets: accountSyncOffsets(),
                                                           deleted: deletedEvents,
                                                           dirty: persistedSync.dirty)
                     let remerged = SyncLogic.merge(local: latestLocalState, remote: freshRemote,
@@ -307,8 +315,8 @@ extension AppModel {
 
                 let uploadState = SyncLocalState(favorites: favorites,
                                                  favoriteRemoved: favoriteRemoved,
-                                                 lyrics: Array(chosenLyrics.values),
-                                                 offsets: Array(lyricOffsets.values),
+                                                 lyrics: accountSyncLyrics(),
+                                                 offsets: accountSyncOffsets(),
                                                  deleted: deletedEvents,
                                                  dirty: true)
                 let uploadFile = SyncLogic.makeSharedFile(state: uploadState)

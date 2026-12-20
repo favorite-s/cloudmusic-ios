@@ -66,19 +66,18 @@ extension AppModel {
     func offset(for song: Song) -> Int {
         if isDeviceOwnedSong(song) {
             if let off = deviceLyrics.offsets[song.id] { return off.offset }
-            return lyricOffsets[song.id]?.offset ?? 0
+            // 设备歌曲的偏移只读设备层（账号远端 offset 不得覆盖设备层；下载时已把账号偏移迁到设备层）。
+            return 0
         }
         return lyricOffsets[song.id]?.offset ?? 0
     }
 
-    /// 设备层（已下载 / 本机导入）的歌词/偏移是 canonical：
-    /// 登录时**仅当当前账号云盘曲库仍包含这个 song id** 才镜像账号层并参与共享同步
-    /// （三端统一：Android 用 inCloudLibrary(sid)；PC 同口径；不按“收藏里有”镜像）。
-    /// 本机导入的 `local:` 没有云盘 id → 永不镜像 / 不同步。每个 id 的歌词 / 偏移只属于这首歌。
+    /// 2.3.7（PC 主持用户新口径「同步跟着账号走，本地下载的除外」）：
+    /// 设备歌曲（已下载的云盘歌曲 / 本机导入 / 在线试听）的歌词、偏移、chosen **一律只走设备层**：
+    /// 不再镜像到账号层、不进共享 lyrics/lyricOffsets、不触发同步；账号远端 lyrics/offset 也不得覆盖设备层。
+    /// 下载时账号已有歌词/offset 会由 `migrateAccountLyricsToDeviceIfNeeded` 只补空迁到设备层。
     func shouldMirrorDeviceLyric(_ song: Song) -> Bool {
-        guard authState == .loggedIn else { return false }
-        guard !isLocalImportedSong(song) else { return false }
-        return songs.contains(where: { $0.id == song.id })
+        false
     }
 
     /// 首次把已下载歌曲纳入设备层时，把账号里已有的 chosen / 自动缓存 / offset 拷一份过来（只补空，不覆盖设备层）。

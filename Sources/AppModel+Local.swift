@@ -23,6 +23,33 @@ extension AppModel {
         isDownloaded(song) || localMusicFiles[song.id] != nil || isOnlineSong(song)
     }
 
+    /// 账号同步要排除的“设备歌曲” id：已下载到本机、本机导入、在线试听（LX）。
+    /// 2.3.7 起这些歌的歌词/偏移/chosen 只留在设备层，不进共享 lyrics/lyricOffsets，也不触发账号同步。
+    func deviceOwnedLyricIDs() -> Set<String> {
+        var ids = Set<String>()
+        for rec in downloads where rec.state == .done { ids.insert(rec.songId) }
+        ids.formUnion(localMusicFiles.keys)
+        ids.formUnion(onlineStreamURLs.keys)
+        for id in chosenLyrics.keys where id.hasPrefix("lx:") || id.hasPrefix(Self.localSongIDPrefix) {
+            ids.insert(id)
+        }
+        for id in lyricOffsets.keys where id.hasPrefix("lx:") || id.hasPrefix(Self.localSongIDPrefix) {
+            ids.insert(id)
+        }
+        return ids
+    }
+
+    /// 账号层（共享名单）要同步的歌词/偏移：过滤掉所有设备歌曲。收藏不在此过滤（仍按账号）。
+    func accountSyncLyrics() -> [LyricRecord] {
+        let ids = deviceOwnedLyricIDs()
+        return chosenLyrics.values.filter { !ids.contains($0.id) }
+    }
+
+    func accountSyncOffsets() -> [OffsetRecord] {
+        let ids = deviceOwnedLyricIDs()
+        return lyricOffsets.values.filter { !ids.contains($0.id) }
+    }
+
     var localMediaCount: Int { doneDownloadCount + localSongs.count }
     var hasDeviceMedia: Bool { doneDownloadCount > 0 || !localSongs.isEmpty }
 

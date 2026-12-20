@@ -362,6 +362,19 @@ final class LyricsLogicTests: XCTestCase {
     }
 }
 
+final class AppSettingsDefaultTests: XCTestCase {
+    func testMergeSameNameDefaultsTrueAndExplicitFalsePreserved() throws {
+        // 三端统一默认：未保存设置时 mergeSameName=true；用户显式保存的 false 不被覆盖。
+        XCTAssertTrue(AppSettings().mergeSameName)
+        let missing = Data("{}".utf8)
+        XCTAssertTrue(try JSONDecoder().decode(AppSettings.self, from: missing).mergeSameName)
+        let explicitFalse = Data(#"{"mergeSameName":false}"#.utf8)
+        XCTAssertFalse(try JSONDecoder().decode(AppSettings.self, from: explicitFalse).mergeSameName)
+        let explicitTrue = Data(#"{"mergeSameName":true}"#.utf8)
+        XCTAssertTrue(try JSONDecoder().decode(AppSettings.self, from: explicitTrue).mergeSameName)
+    }
+}
+
 final class LyricMatchLogicTests: XCTestCase {
     func testExactStudioBeatsLiveAndWrongArtist() {
         let studio = LyricMatchLogic.score(
