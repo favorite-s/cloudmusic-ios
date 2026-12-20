@@ -266,12 +266,14 @@ final class AppModel: ObservableObject {
         authNotice = ""
         rebuildDisplay()
         restorePlaybackIfNeeded()
+        trimAudioCache()
         refreshCacheStats()
     }
 
     private func activateOffline(key: String, label: String) {
         applyAccountIdentity(key: key, label: label)
         locateCurrentIfPossible()
+        showToast("网络不可用，已离线显示本地曲库")
     }
 
     func activateAccount(brief: CloudBriefInfo, isNewLogin: Bool) async {
@@ -364,10 +366,12 @@ final class AppModel: ObservableObject {
         syncIsRunning = false
         syncInProgress = false
         SessionStore.shared.clear()
+        if isPlaying { pause() }
         authState = .loggedOut
         authNotice = "登录状态已失效，请重新登录"
         isDrawerOpen = false
         isPlayerPresented = false
+        isLyricsPage = false
         showToast("登录状态已失效，请重新登录", isError: true)
     }
 

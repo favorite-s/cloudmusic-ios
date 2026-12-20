@@ -50,12 +50,13 @@ jobs:
           APP=com.yunpanyinyue.cloudmusic
           shot() {
             name="$1"; shift
+            echo "starting shot ${name} ..."
             xcrun simctl terminate "$SIM_UDID" "$APP" 2>/dev/null || true
             sleep 1
             xcrun simctl launch "$SIM_UDID" "$APP" "$@" >/dev/null
             sleep 5
             xcrun simctl io "$SIM_UDID" screenshot "screenshots/${name}.png"
-            echo "shot ${name}"
+            echo "shot ${name} done"
           }
           shot 00-welcome -uiDemo -uiScreen welcome
           shot 01-main -uiDemo -uiScreen main
@@ -81,8 +82,12 @@ jobs:
           xcrun simctl launch "$SIM_UDID" "$APP" -uiDemo -uiScreen login >/dev/null
           sleep 16
           xcrun simctl io "$SIM_UDID" screenshot "screenshots/13-login.png"
-          echo "shot 13-login"
+          echo "shot 13-login done"
           ls -lh screenshots
+          echo "--- diag.log (login state) ---"
+          DATA=$(xcrun simctl get_app_container "$SIM_UDID" "$APP" data || true)
+          echo "data container: $DATA"
+          tail -40 "$DATA/Library/Application Support/CloudMusic/logs/diag.log" 2>/dev/null || true
 
       - name: Upload screenshots
         uses: actions/upload-artifact@v4

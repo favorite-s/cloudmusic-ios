@@ -254,7 +254,7 @@ struct LibraryPage: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             } else {
-                Text(model.visibleSubtitle)
+                Text(model.scanFailed && !model.scanMessage.isEmpty ? model.scanMessage : model.visibleSubtitle)
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(model.scanFailed ? C.amber : C.sub)
                     .lineLimit(1)

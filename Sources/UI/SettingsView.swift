@@ -269,7 +269,7 @@ struct SettingsView: View {
             VStack(spacing: 9) {
                 statRow("歌词缓存", "\(model.cacheStats.lyricFiles) 个文件", "\(Format.cacheSize(model.cacheStats.lyricBytes))")
                 statRow("封面缓存", "\(model.cacheStats.coverFiles) 个文件", "\(Format.cacheSize(model.cacheStats.coverBytes))")
-                statRow("歌曲缓存（上限 \(model.settings.cacheLimitMB)MB，自动淘汰最旧）",
+                statRow("歌曲缓存（上限 \(model.settings.cacheLimitMB)MB）",
                         "\(model.cacheStats.audioFiles) 个文件", "\(Format.cacheSize(model.cacheStats.audioBytes))")
                 statRow("下载缓存（手动下载，不自动清理）",
                         "\(model.cacheStats.downloadFiles) 个文件", "\(Format.cacheSize(model.cacheStats.downloadBytes))")

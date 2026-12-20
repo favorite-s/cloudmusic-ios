@@ -505,6 +505,8 @@ extension AppModel {
         isPreparing = false
         playbackError = nil
         if clearCurrent {
+            isPlayerPresented = false
+            isLyricsPage = false
             currentSong = nil
             queue = []
             queueIndex = 0

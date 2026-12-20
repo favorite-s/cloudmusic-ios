@@ -146,6 +146,10 @@ final class LoginWebController: NSObject, ObservableObject, WKNavigationDelegate
         controller.addUserScript(WKUserScript(source: LoginFixJS.source,
                                               injectionTime: .atDocumentStart,
                                               forMainFrameOnly: false))
+        // 再在 documentEnd 注入一次：登录 iframe 若晚于父页面创建 / 动态改写，也能被适配。
+        controller.addUserScript(WKUserScript(source: LoginFixJS.source,
+                                              injectionTime: .atDocumentEnd,
+                                              forMainFrameOnly: false))
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.userContentController = controller
@@ -159,6 +163,10 @@ final class LoginWebController: NSObject, ObservableObject, WKNavigationDelegate
         wv.allowsBackForwardNavigationGestures = true
         wv.scrollView.keyboardDismissMode = .interactive
         wv.scrollView.bounces = true
+        wv.scrollView.minimumZoomScale = 1.0
+        wv.scrollView.maximumZoomScale = 4.0
+        wv.scrollView.bouncesZoom = true
+        wv.allowsLinkPreview = false
         wv.load(URLRequest(url: URL(string: "https://cloud.189.cn/web/login")!))
     }
 
@@ -187,14 +195,21 @@ final class LoginWebController: NSObject, ObservableObject, WKNavigationDelegate
         return nil
     }
 
-    /// 与 Android 登录页相同的 DOM 判断：登录表单还在吗？
+    /// 登录表单还在吗？优先找 iframe（旧版 id=udb_login，新版可能 id 变化）。
     func loginFormVisible() async -> Bool {
-        let js = "(function(){var b=document.body;var t=(b&&b.innerText)?b.innerText:'';var f=!!document.getElementById('udb_login');var w=/(?:扫码登录|账号登录)/.test(t);return f||w||t.length<20;})()"
+        let js = "(function(){var f=document.getElementById('udb_login');if(!f){var all=document.querySelectorAll('iframe');for(var i=0;i<all.length;i++){var s=all[i].getAttribute('src')||all[i].src||'';if(s.indexOf('open.e.189.cn')>=0||s.indexOf('login')>=0||s.indexOf('oauth')>=0){f=all[i];break;}}}var b=document.body;var t=(b&&b.innerText)?b.innerText:'';var w=/(?:扫码登录|账号登录)/.test(t);return !!f||w||t.length<20;})()"
         if let res = try? await webView.evaluateJavaScript(js) {
             if let b = res as? Bool { return b }
             if let n = res as? NSNumber { return n.boolValue }
         }
         return true
+    }
+
+    /// 仅用于模拟器截图排错：看登录 iframe 适配脚本有没有生效。
+    func debugState() async -> String? {
+        let js = "(function(){var fs=[];var all=document.querySelectorAll('iframe');for(var i=0;i<all.length;i++){var f=all[i];fs.push((f.id||'-')+'|'+String(f.getAttribute('src')||f.src||'').slice(0,70));}return JSON.stringify({p:location.pathname,fix:window.__cmLoginFix||0,backdrop:!!document.getElementById('dsh-login-backdrop'),frames:fs});})()"
+        if let res = try? await webView.evaluateJavaScript(js) { return res as? String }
+        return nil
     }
 }
 
@@ -211,6 +226,7 @@ struct LoginView: View {
     @State private var isSubmitting = false
     @State private var isAutoChecking = false
     @State private var message = ""
+    @State private var debugInfo = ""
 
     var body: some View {
         NavigationStack {
@@ -229,6 +245,17 @@ struct LoginView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .background(Color(hex: 0xEEF4FF))
+
+                    if DemoSupport.isDemo, !debugInfo.isEmpty {
+                        Text(debugInfo)
+                            .font(.system(size: 8.5, design: .monospaced))
+                            .foregroundStyle(Color.black.opacity(0.58))
+                            .lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 3)
+                            .background(Color(hex: 0xFAFAFA))
+                    }
 
                     LoginWebContainer(controller: controller)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -302,6 +329,13 @@ struct LoginView: View {
     private func handlePageFinished(_ url: URL) {
         guard let host = url.host, host.contains("cloud.189.cn") else { return }
         guard !url.absoluteString.contains("open.e.189.cn") else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if let s = await controller.debugState() {
+                debugInfo = s
+                DiagLog.log("login", "page=\(host)\(url.path) state=\(s.prefix(300))")
+            }
+        }
         guard !isSubmitting, !isAutoChecking else { return }
         Task { @MainActor in
             isAutoChecking = true
@@ -333,6 +367,7 @@ struct LoginView: View {
 enum LoginFixJS {
     static let source = #"""
 (function () {
+  window.__cmLoginFix = 1;
   var host = location.hostname;
   if (host === 'cloud.189.cn') {
     fixCloudPage();
@@ -341,7 +376,18 @@ enum LoginFixJS {
   }
 
   function fixCloudPage() {
-    if (!/^\/web\/login/.test(location.pathname)) return;
+    // 登录 iframe 的 id 可能变化（旧版为 udb_login）；按 src 兜底查找 open.e.189.cn / login。
+    function findLoginFrame() {
+      var f = document.getElementById('udb_login');
+      if (f) return f;
+      var frames = document.querySelectorAll('iframe');
+      for (var i = 0; i < frames.length; i++) {
+        var fr = frames[i];
+        var src = fr.getAttribute('src') || fr.src || '';
+        if (src.indexOf('open.e.189.cn') >= 0 || src.indexOf('login') >= 0 || src.indexOf('oauth') >= 0) return fr;
+      }
+      return null;
+    }
     function ensureViewport() {
       var head = document.head || document.documentElement;
       if (!head) return;
@@ -373,8 +419,7 @@ enum LoginFixJS {
       document.body.appendChild(d);
     }
     function hasLoginUi() {
-      return !!(document.getElementById('udb_login')
-          || /扫码登录|账号登录/.test((document.body && document.body.innerText) || ''));
+      return !!findLoginFrame();
     }
     function removeOverlay() {
       var b = document.getElementById('dsh-login-backdrop');
@@ -383,7 +428,7 @@ enum LoginFixJS {
       if (s) s.parentNode.removeChild(s);
     }
     function fixFrame() {
-      var f = document.getElementById('udb_login');
+      var f = findLoginFrame();
       if (!f) return false;
       var a = f.parentElement;
       while (a && a !== document.documentElement) {
@@ -413,11 +458,11 @@ enum LoginFixJS {
       return true;
     }
     function apply() {
-      ensureViewport();
       if (!hasLoginUi()) {
         removeOverlay();
         return;
       }
+      ensureViewport();
       ensureStyle();
       ensureBackdrop();
       fixFrame();
