@@ -134,7 +134,7 @@ private final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate {
 final class CloudClient {
     static let shared = CloudClient()
 
-    static let desktopUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+    nonisolated static let desktopUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
     static let cloudBase = "https://cloud.189.cn"
     static let uploadBase = "https://upload.cloud.189.cn/person/"
 

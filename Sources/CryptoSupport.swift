@@ -20,7 +20,7 @@ enum CryptoSupport {
     }
 
     static func hmacSHA1Hex(key: String, text: String) -> String {
-        let mac = Insecure.HMAC<Insecure.SHA1>.authenticationCode(
+        let mac = HMAC<Insecure.SHA1>.authenticationCode(
             for: Data(text.utf8),
             using: SymmetricKey(data: Data(key.utf8))
         )

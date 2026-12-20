@@ -41,7 +41,7 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.22), value: model.toast?.id)
         .animation(.easeInOut(duration: 0.2), value: model.isShowingSupport)
-        .preferredColorScheme(model.settings.theme.colorScheme)
+        .preferredColorScheme(model.themeColorScheme)
         .task { await model.bootstrap() }
         .onChange(of: scenePhase) { phase in
             if phase == .active {

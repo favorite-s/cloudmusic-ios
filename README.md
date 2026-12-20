@@ -1,52 +1,172 @@
-# 云盘音乐（iOS 自签版）
+# 云盘音乐 · iOS 2.0.0
 
-目标：iPhone 直连天翼云盘播放自己的音乐，不买 NAS、不买音乐 VIP。
-v0.1 只验证三件事：云端编译、签名安装、网页登录抓会话。
+天翼云盘私人音乐播放器（iPhone / iOS 16+）。以 **手机版 9.17.0** 和 **电脑版 1.0.0** 的界面、功能、设置与同步标准为参考，重新写的原生 SwiftUI 版本；在 Windows 上通过 GitHub Actions 的 macOS 构建机产出**未签名 IPA**，用你自己的证书签名安装即可。
 
-## 为什么 Windows 也能做
+> 不收费、无广告、无会员功能。音乐文件来自你自己的天翼云盘账号。
 
-Swift / Xcode 只能在 macOS 上跑。这里让 GitHub Actions 的 macOS 机器代劳，
-产出**未签名 ipa**，再用轻松签签名安装。日常只改代码、push，不碰 Mac。
+## 交付物 / 出包位置
 
-## 出包流程（配置一次，以后每次 push 自动出包）
+| 文件 | 说明 |
+|---|---|
+| `dist/CloudMusic-2.0.0-unsigned.ipa` | **未签名 IPA**（签名用） |
+| `dist/CloudMusic-2.0.0-ipa.zip` | 同上（GitHub Actions Artifact 原包） |
+| `README.md` | 本说明 |
+| `使用说明.md` | 面向使用的简短步骤（安装、登录、同步、设置） |
+| `docs/` | 同步协议、功能对照、变更记录 |
+| `Sources/` | Swift 源码（SwiftUI + AVFoundation） |
+| `Tests/LogicTests.swift` | 命名整理 / LRC / 同步合并的纯逻辑单测 |
+| `.github/workflows/build.yml` | 云构建 + 单测 + 打包 IPA |
 
-1. GitHub 新建**私有**仓库 `cloudmusic-ios`（不要勾选任何初始化文件）
-2. 本机执行：
+历史提交：`v1.2` 是更早的云盘原型（只有扫描/播放/歌词雏形）；`v2.0.0` 为本次重写。
 
-   ```powershell
-   cd D:\yds\cloudmusic-ios
-   git remote add origin https://github.com/<你的用户名>/cloudmusic-ios.git
-   git push -u origin main
-   ```
+## 相对 1.2 的改动（对齐手机 / 电脑两版）
 
-   首次 push 会弹浏览器让你登录 GitHub，授权即可。
-3. 打开仓库 → Actions → 左侧 `Build unsigned IPA` → `Run workflow`
-4. 等约 4 分钟 → 运行记录底部 Artifacts → 下载 `CloudMusic-unsigned-ipa`
-5. 解压得到 `CloudMusic-unsigned.ipa` → 轻松签导入 → 选证书 → 签名 → 安装
+- **全新界面**：深色 / 浅色 / 跟随系统；抽屉式导航（本地音乐 / 我喜欢的 / 最近播放 / 已下载 / 已删除 / 设置）；本地与喜欢双分段、搜索、排序、当前歌曲居中定位；正在播放页有「封面页」与「歌词页」两态，圆形唱片旋转、歌词卡拉 OK 扫光、六色色卡、心形弹跳动画。
+- **云盘曲库**：递归扫描根目录；分页 + 并发；`mp3 / flac / m4a / aac / wav / aif / aiff / alac / caf`，2–150MB；任一页失败不覆盖旧曲库；扫描进度、重试提示、详细日志。
+- **自动整理 / 同名合并**：去掉 `[mqms2]`、`(1)` 等后缀；拆分歌手 / 歌名并纠正倒序；过滤课程、有声书等非音乐；同名且体积差 < 0.5MB 的重复版本自动合并；**「合并同名歌曲」默认关闭**（开 = 同名合并，收藏版本优先；关 = 不同大小分别显示）。排序：默认（扫描顺序）/ 按歌名 / 按歌手 / 按文件大小。
+- **播放**：AVPlayer + 自建 `AVAssetResourceLoader`（带 Cookie / UA / Referer，Cookie 只发给 `*.cloud.189.cn`）；下载 / 缓存优先，其次直链（`getFileInfo → getFileDownloadUrl 兜底 → 302 → CDN`）；403 / 失败自动刷新直链重试最多 2 次；顺序 / 随机 / 单曲循环；暂停时上一首 / 下一首自动播放；暂停时拖动或点击进度条自动播放；后台音频、锁屏 / 耳机控制、MPNowPlaying 封面。
+- **播放记忆**：启动只恢复上次歌曲与断点（**不自动播放**）；关闭 / 断电重开继续；`最近播放` 最多 200 首并去重。
+- **歌词**：自动匹配（网易云 / LRCLIB / QQ音乐 / 酷狗，多来源池按歌曲时长挑最吻合的一版）；30 天缓存、按账号保存；已听过的/改过的歌词切歌即出；换歌词（多来源搜索 + 完整预览）、手动编辑 LRC；**歌词偏移 ±0.5s**；歌词颜色 6 色；主题切换不重载歌词；歌词页自动居中；点击歌词行跳转。
+- **云同步（标准 v2）**：`favorites + favoriteRemoved（取消收藏墓碑）+ lyrics + lyricOffsets + deleted（删除/恢复墓碑）` 全部写进云盘根目录同一份 `云盘音乐收藏名单-<时间>.json`，与手机 9.13+、电脑版共用；**永远先下载远端再逐项合并**（不是 dirty 直接覆盖）；0.7 秒防抖自动同步，启动 / 登录 / 扫描 / 回前台 / 每 2 分钟核对；失败 15s / 45s / 120s 重试；手动同步兜底；自动同步完成 Toast 开关；最新名单上传并经云盘回读确认后才删除旧名单。
+- **删除 / 恢复**：从曲库删除（隐藏 + 清缓存 + 写墓碑），在「已删除」中恢复；随账号同步；恢复后重新出现在本地音乐与收藏。
+- **按账号缓存**：`accounts/<encryptAccount>/` 下保存该账号的歌词、封面、自动缓存与自定义歌词 / 偏移；换账号互不可见、切回原账号不用重下；退出登录只清内存与登录态，不删缓存。
+- **下载 / 滚动缓存**：4 路并发、2MB 分块、可暂停续传；自动缓存当前歌曲并预取下一首；默认上限 **150MB**（可在设置改 10–4096MB），超限自动淘汰最旧（保护正在播放）；手动下载单独存到「文件」App → 我的 iPhone → **云盘音乐 → 云盘音乐下载**，不参与淘汰；设置里有完整缓存统计与分别清理。
+- **设置**：显示设置提示、自动整理曲库、合并同名歌曲、预加载歌曲（滚动缓存）、歌曲缓存上限、已下载 / 已删除列表、主题、歌词颜色、账号与退出登录、云同步状态 / 立即同步 / 自动同步提示、诊断日志 / 详细日志 / 导出日志 / 清空日志、缓存统计与五个清理按钮、打赏作者 · 为爱发电（支付宝二维码）、关于。
+- **诊断日志**：`diag.log` 2MB + 2MB 滚动；设置里导出到「文件」App → 云盘音乐 → 云盘音乐日志，可分享；不含 Cookie、密码、完整直链。
+- **图标**：与手机 / 电脑版统一的新图标（深色底 + 蓝色唱片 + 白色音符），全屏 1024 图标，无透明角。
 
-私有仓库每月约 200 分钟 macOS 构建额度（按 10 倍计费），一次 3–5 分钟，够用。
-公开仓库不扣额度，代码会公开；本项目没有敏感内容，想省额度可以改成公开。
+## 环境与安装
 
-## 证书与后台播放
+- 系统：**iOS 16.0 或以上**，仅 iPhone 竖屏。
+- IPA 为**未签名**。使用轻松签 / 爱思助手 / AltStore / Sideloadly 等你自己的签名方式导入并签名即可；签名完成后安装：
+  1. 首次打开自签 App 若提示“未受信任的开发者”，去 **设置 → 通用 → VPN 与设备管理** 信任你的证书。
+  2. iOS 16+ 若提示需要“开发者模式”，去 **设置 → 隐私与安全性 → 开发者模式** 打开并重启。
+  3. 免费 Apple ID 证书 7 天过期需重签；企业证书被吊销需换证书重签。重签一般不会丢失 App 内数据（删除 App 才会）。
+- 安装 App 后第一次打开：点 **登录天翼云盘** → 在网页里用账号密码 / 短信 / 扫码登录 → 登录成功会自动进入曲库并开始扫描。
 
-- 后台音频只需要 `Info.plist` 里的 `UIBackgroundModes: audio`，不需要特殊
-  entitlement，轻松签签名不会删掉它。装好后在 App 首页看「后台音频」是否显示 `audio`。
-- 企业证书被吊销会导致 App 打不开，必须重新签名安装；付费个人证书有效期 1 年；
-  免费 Apple ID 签名 7 天过期，需要重签。
-- 第一次打开自签 App 若提示"未受信任的开发者"，去 设置 → 通用 → VPN与设备管理 信任证书。
+## 第一次使用
 
-## 目录
+1. 登录：登录页沿用手机版的桌面登录页适配（只显示登录 iframe，滑块触摸桥接），登录成功自动进入曲库；登录态保存在本机，下次打开自动恢复。
+2. 扫描：进入后若曲库为空会自动扫描；也可点右上角蓝色「扫描」重新扫描。扫描只读取天翼云盘**根目录及子文件夹**里的音频文件，过滤非音乐和超大/过小文件。
+3. 播放：轻点列表中的歌即开始播放并进入「正在播放」；列表右侧可一键下载、点小心心收藏；长按歌曲可收藏 / 下载 / 删除等。
+4. 歌词：播放时自动匹配歌词；点封面或右上角「歌词」进入全屏歌词；在正在播放页点「换歌词」可搜索其他版本，或点「编辑歌词」手动粘贴 LRC；「歌词 -0.5s / +0.5s」调整偏移（点中间偏移数值归零）。
+5. 同步：收藏、改歌词、调歌词偏移、删除 / 恢复都会在 0.7 秒后自动同步到云盘。只要手机和电脑登录的是**同一个天翼云盘账号**，就会共用同一份名单文件并自动合并。
 
-- `project.yml`：XcodeGen 工程描述，CI 里生成 `.xcodeproj`（不提交）
-- `Sources/`：SwiftUI 代码
-- `.github/workflows/build.yml`：云编译流水线
+## 云同步（与手机 9.13+ / 电脑版共用）
 
-## 下一步（v0.2）
+- 云盘根目录 `folderId=-11` 的 **`云盘音乐收藏名单-<yyyyMMdd-HHmmss-SSS>.json`**（旧前缀 `云音乐收藏名单-*` 仍可读取并自动迁移）；只保留最新一份，上传成功并回读确认后才删除旧文件。
+- 共享 JSON 字段（`format: 1`）：`favorites[]`、`favoriteRemoved[]`、`lyrics[]`、`lyricOffsets[]`、`deleted[]`。
+- 合并规则：收藏按 `addedAt` 对 `removedAt`，**较新者胜、同一时刻删除优先**；歌词 / 偏移按 `updatedAt` 较新者胜（同时间内容不同则本地较新）；删除 / 恢复事件按 `deletedAt` 对 `restoredAt`，较新者胜、同一时刻删除优先。缺 `addedAt` 按 0，legacy 不凭空造时间。
+- iOS 端完整实现 v2 的双向合并（含 `lyrics` / `lyricOffsets` 的上传与下发）。**没有**删除歌词的墓碑语义：清空自动歌词缓存不会删除已选歌词。
+- 账号归属：名单位于登录账号自己的云盘根目录，按 `encryptAccount` 分目录保存本地歌词 / 封面缓存。
+- 详细协议与双端对拍用例见 [`docs/SYNC-STANDARD-v2.md`](docs/SYNC-STANDARD-v2.md)。
 
-- 用抓到的会话调天翼云盘文件接口：列出音乐目录、拿直链
-- AVPlayer 播放 + 后台音频 + 锁屏控制 + 边播边缓存
+## 数据位置（设备上）
 
-## 说明
+App 沙盒（`Application Support/CloudMusic/`）：
 
-本 App 只读取你自己的网盘文件，不涉及任何版权破解；天翼云盘第三方接入属于
-逆向接口，官方不维护、可能变动，坏了自己修。
+```
+settings.json                 设置
+session.json                  登录 Cookie（仅本机）
+library.json                  曲库（原始扫描结果，含已删除歌曲，展示时过滤）
+favorites.json                当前账号收藏 + 取消墓碑
+deleted.json                  当前账号删除 / 恢复墓碑
+sync_state.json               同步状态（owner / dirty / lastFile / lastError…）
+chosen_lyrics.json            ★ 每账号：自定义歌词
+lyric_offsets.json            ★ 每账号：歌词偏移
+accounts/<encryptAccount>/    ★ 每账号：meta/*.lrc、cover/*.img、audio/<id>.<ext>
+logs/diag.log                  诊断日志（2MB 滚动）
+download_parts/                下载分块临时目录（自动清理）
+```
+
+「文件」App → 我的 iPhone → **云盘音乐**：
+
+```
+云盘音乐下载/      手动下载的歌曲（原文件名；重名时加 _<id前6位>）
+云盘音乐日志/      导出的诊断日志
+```
+
+> 退出登录会清除本机收藏、删除记录、曲库与登录态；**不会**删除按账号保存的歌词 / 封面 / 自动缓存和手动下载。云盘里的同步名单也不会删除。
+
+## 从源码构建 / 自己出包
+
+仓库已配好 GitHub Actions（`.github/workflows/build.yml`）：push 到 `main` 或手动 `Run workflow` 即触发；步骤为生成 Xcode 工程 → Release 构建未签名 App → 跑逻辑单测 → 打包 IPA → 上传 Artifact。
+
+本机需要 macOS + Xcode 16（或只推 GitHub 让它编）：
+
+```bash
+brew install xcodegen
+xcodegen generate
+xcodebuild -project CloudMusic.xcodeproj -scheme CloudMusic \
+  -configuration Release -sdk iphoneos -derivedDataPath build \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+# 跑纯逻辑单测（macOS 上，不需要模拟器）
+xcodebuild test -project CloudMusic.xcodeproj -scheme LogicTests \
+  -destination 'platform=macOS' -derivedDataPath build-tests \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+```
+
+产物：`build/Build/Products/Release-iphoneos/CloudMusic.app` → 放进 `Payload/` 后 zip 成 `.ipa` 即未签名包。当前 GitHub 构建的 IPA 存在 Actions Artifact **`CloudMusic-unsigned-ipa`** 中，并同步放到本仓库 `dist/`。
+
+## 测试
+
+- `Tests/LogicTests.swift`：文件名清理 / 歌手歌名拆分 / 版本词 / 非音乐；同名合并与收藏优先规则；4 种排序；LRC 解析（多时间标签、offset、空行）；当前行 / 扫光进度；同步 v2（收藏墓碑、重收藏、相同时间删除优先、远端新增不被 dirty 覆盖、歌词 / 偏移 updatedAt、删除恢复墓碑、legacy list 字段、文件名匹配等）。
+- 每次 Actions 构建都会跑 `LogicTests`（macOS 上直接执行，无需模拟器）；测试失败则不出包（可看 `CloudMusic-build-logs` Artifact）。
+- 真机 / 真实云盘登录、播放、同步、下载的验证需要你自己的天翼云盘账号与签名环境。
+
+## 已知限制 / 与参考版本的差异
+
+- iOS 沙盒无法像电脑版那样自选任意下载 / 缓存目录；下载目录固定在「文件」App 的「云盘音乐下载」，可在系统「文件」里访问、分享。
+- iOS 没有桌面歌词、悬浮窗、窗口拉伸 / 托盘这些桌面概念；对应能力由**锁屏 / 控制中心 Now Playing + 后台音频**承担。
+- 没有移植「联网纠正文件名顺序 / 读音频内嵌标签补全歌手」；自动整理只按文件名规则（与电脑版“自动整理曲库”的基础规则一致）。
+- 没有“导入 Cookie”入口：登录走内嵌天翼云盘网页登录（手机版同款）；若登录页改版导致登录框适配失效，需要更新 `LoginFixJS`。
+- 天翼云盘接口属于网页版逆向接口，官方不维护；接口或 Web 登录页变化、账号 IP 校验（Cookie 绑定 IP）都可能导致需要重新登录。
+- 「清空歌词缓存」只删自动缓存的 `.lrc`；已选歌词（chosen）与同步的歌词不会被误删。
+- 收藏页的“手动同步”仅在自动同步未生效时兜底；手动同步始终会显示结果。
+- 播放网络流与后台自动缓存会同时占用带宽（缓存当前 / 预取下一首）；如网络不稳，可在设置里关掉「预加载歌曲（滚动缓存）」。
+- 局域网调试服务、Android 的“新版播放引擎（ExoPlayer）”“桌面歌词”等平台特性未在 iOS 保留。
+- 需要 iOS 16+；iPhone 竖屏。
+
+## 目录结构
+
+```
+Sources/
+  App.swift                入口 / RootView / 启动页
+  AppModel.swift           状态中心：登录、设置、页面、显示计划、持久化
+  AppModel+Library.swift   扫描、排序、收藏、删除 / 恢复、最近播放
+  AppModel+Player.swift    AVPlayer 播放、队列/模式、恢复断点、远程控制、NowPlaying
+  AppModel+Lyrics.swift    歌词加载/缓存/换歌词/偏移/颜色
+  AppModel+Sync.swift      v2 同步调度、合并、上传、重试
+  AppModel+Downloads.swift 手动下载、自动缓存、统计与清理、日志导出
+  CloudClient.swift        天翼云盘接口（列表 / 直链 / 下载 / 上传签章 / 删除）
+  CryptoSupport.swift      AES-ECB、HMAC-SHA1、RSA-PKCS1、MD5、百分号编码
+  StreamLoader.swift       AVAssetResourceLoader（带鉴权头的流）
+  AudioDownloader.swift    4 路分块下载器（暂停/续传）
+  LyricProviders.swift     四个歌词来源 + 按歌曲时长选版本
+  CoverStore.swift         按账号封面缓存 + 网易云搜索
+  Models.swift             数据模型（收藏 / 墓碑 / 删除事件 / 设置 / 统计）
+  Logic/                   纯逻辑：SongName/Organizer、LyricsLogic、SyncLogic（可单测）
+  UI/                      Theme、MainScreen、NowPlayingView、SettingsView、
+                           LyricSearchView、WelcomeLogin、Overlays
+Tests/LogicTests.swift     逻辑单测
+Assets.xcassets/           新 AppIcon、Logo、SupportQR、AccentColor
+project.yml                XcodeGen 工程描述
+.github/workflows/build.yml 云构建流水线
+```
+
+## 小提示
+
+- 「我喜欢的」按当前合并设置显示；开启「合并同名歌曲」后同名收藏合并为一行（优先保留收藏版本）。
+- 长按歌曲可看更多操作（收藏 / 下载 / 删除下载 / 从曲库删除）。
+- 歌词页点一行歌词可跳到那一句；进度条在暂停时拖动 / 点击会直接开始播放。
+- 「已下载」可用于离线：只要下载完成的文件还在，播放优先走本地。
+- 同步文件被手机或电脑更新后，iOS 回到前台或每 2 分钟会再核对；也可到「设置 → 云同步 → 立即同步云端数据」。
+
+## 隐私
+
+App 只访问你自己的天翼云盘账号（登录、列目录、取直链、上传 / 删除同步名单）以及网易云 / LRCLIB / QQ音乐 / 酷狗这些公开歌词与封面接口。登录 Cookie 只保存在本机，只发送给 `*.cloud.189.cn`；诊断日志不上传，且不含 Cookie / 密码 / 完整直链。没有统计、广告或第三方 SDK。
+
+## 版本
+
+- **2.0.0 (20)** · 2026-12-20：iOS 原生重写（对齐手机 9.17.0 / 电脑 1.0.0 功能 + 同步标准 v2）。
+- 1.2.0 (12) · 2026-12-11：旧原型（云盘登录 + 扫描 + 播放 + 歌词雏形）。
