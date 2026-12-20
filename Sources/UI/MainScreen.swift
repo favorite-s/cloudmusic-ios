@@ -13,11 +13,15 @@ struct LoggedInRoot: View {
                 // 正在播放页覆盖全屏时，底层列表 / 播放条不再留在视图树里：
                 // 否则主列表、底栏扫光、迷你碟片会在背后跟着 0.1s 的 progress 一起刷新，造成掉帧。
                 if !model.isPlayerPresented {
-                    if model.page == .settings {
-                        SettingsView()
-                    } else {
-                        LibraryPage()
+                    // 2.3.4：页面切换轻量过渡（opacity + 18pt offset，方向随前进/返回）。
+                    // 只有页面内容参与过渡；PlayerBar / 抽屉 / 播放器各自独立，不把大列表拉进布局动画。
+                    ZStack {
+                        pageContent
+                            .id(model.page)
+                            .transition(model.pageTransition)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .animation(.easeInOut(duration: 0.24), value: model.page)
                     // 2.3.2：对齐 Android（设置是独立页、无底栏）——设置页不挂 PlayerBar：
                     // 去掉 60fps 扫光 / 碟片定时器与设置页每次进度刷新，打开设置更轻。
                     if model.currentSong != nil, model.page != .settings {
@@ -51,6 +55,14 @@ struct LoggedInRoot: View {
             }
         }
     }
+
+    @ViewBuilder private var pageContent: some View {
+        if model.page == .settings {
+            SettingsView()
+        } else {
+            LibraryPage()
+        }
+    }
 }
 
 /// 退出登录 / 换号后，不登录也能听本机下载：欢迎页「本地音乐 / 已下载」进入这里。
@@ -63,7 +75,13 @@ struct LocalOnlyRoot: View {
             AppBackground()
             VStack(spacing: 0) {
                 if !model.isPlayerPresented {
-                    LibraryPage()
+                    ZStack {
+                        LibraryPage()
+                            .id(model.page)
+                            .transition(model.pageTransition)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .animation(.easeInOut(duration: 0.24), value: model.page)
                     if model.currentSong != nil {
                         PlayerBar()
                             .padding(.horizontal, 12)
@@ -168,6 +186,13 @@ struct LibraryPage: View {
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // 被动监听拖动（不改任何 @State）：滑动 / 滚动 / 翻页期间暂停 progress 发布，
+        // 避免原生分页动画与 1s 的整页重算撞在一起；松手 0.65s 后自动恢复发布。
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                .onChanged { _ in model.noteUserDragging() }
+                .onEnded { _ in model.noteUserDragEnded() }
+        )
     }
 
     private func libraryTabPage(_ tab: LibraryTab, songs: [Song], subtitle: String, total: Int) -> some View {

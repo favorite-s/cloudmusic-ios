@@ -10,7 +10,7 @@ enum AuthState {
     case loggedIn
 }
 
-enum AppPage: Equatable {
+enum AppPage: Hashable {
     case library          // 云盘音乐（账号云盘扫描曲库）
     case recent           // 最近播放（设备级）
     case localMusic       // 本地音乐（本机导入音频，设备级）
@@ -33,8 +33,8 @@ struct ExportedFile: Identifiable {
 final class AppModel: ObservableObject {
     static let shared = AppModel()
 
-    static let appVersion = "2.3.3"
-    static let appBuild = "48"
+    static let appVersion = "2.3.4"
+    static let appBuild = "49"
 
     // MARK: Auth
     @Published var authState: AuthState = .checking
@@ -91,6 +91,10 @@ final class AppModel: ObservableObject {
     @Published var libraryFavoriteSubtitle = ""
     /// 在设置页期间是否有影响列表的改动（排序/合并/收藏/删除/搜索词等）；没有则从设置返回可复用缓存，不 rebuildDisplay。
     var displayDirtyWhileSettings = false
+    /// 2.3.4：页面切换过渡方向（前进从右进 / 返回从左进）与轻量方向过渡。
+    var pageTransitionPush = true
+    /// 用户正在拖动 / 滚动 / 滑动时临时抑制 progress 发布，避免与原生分页 / 滚动抢重算。
+    var interactionSuppressUntil: TimeInterval = 0
     @Published var locateTick = 0
     @Published var locateTargetId: String?
 
@@ -485,10 +489,42 @@ final class AppModel: ObservableObject {
 
     // MARK: - Navigation / UI helpers
 
+    private func pageDepth(_ p: AppPage) -> Int {
+        switch p {
+        case .library: return 0
+        case .settings: return 2
+        default: return 1
+        }
+    }
+
+    /// 页面切换轻量过渡：前进（云盘→子页/设置）从右淡入、旧页向左淡出；返回反之。
+    /// 只动 opacity + 18pt offset（不参与布局、不做整份列表的 spring 几何动画），避免 2.3.1 那种重建式卡顿。
+    var pageTransition: AnyTransition {
+        let push = pageTransitionPush
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(x: push ? 18 : -18)),
+            removal: .opacity.combined(with: .offset(x: push ? -12 : 12))
+        )
+    }
+
+    /// 拖动 / 滚动 / 左右翻页期间临时不发布 progress（不是 @Published，不触发视图重算；50ms 后自动失效）。
+    func noteUserDragging() {
+        interactionSuppressUntil = Date().timeIntervalSince1970 + 0.35
+    }
+
+    func noteUserDragEnded() {
+        interactionSuppressUntil = Date().timeIntervalSince1970 + 0.65
+    }
+
     func selectPage(_ target: AppPage, tab: LibraryTab? = nil) {
         if target == .localMusic { refreshLocalMusic() }
         if let tab { libraryTab = tab }
         if target == .library, let tab { libraryTab = tab }
+        pageTransitionPush = pageDepth(target) >= pageDepth(page)
+        if isDrawerOpen {
+            // 抽屉自身 0.18s 滑出（只动画抽屉），新页面同时轻量淡入；不再把大列表卷进同一布局动画。
+            withAnimation(.easeInOut(duration: 0.18)) { isDrawerOpen = false }
+        }
         let wasSettings = page == .settings
         if target == .settings {
             page = target
@@ -497,12 +533,10 @@ final class AppModel: ObservableObject {
                 searchText = ""
                 displayDirtyWhileSettings = true
             }
-            isDrawerOpen = false
             return
         }
         page = target
         searchText = ""
-        isDrawerOpen = false
         if wasSettings, target == .library, !displayDirtyWhileSettings {
             // 2.3.3：设置页没改显示相关数据 → 直接用进设置前预建的 plan / 双页缓存返回，
             // 不再跑 buildPlan + 收藏匹配 + 全量过滤（这就是点左上返回 “很卡” 的主因）。

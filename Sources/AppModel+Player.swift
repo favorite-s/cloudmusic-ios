@@ -441,8 +441,11 @@ extension AppModel {
                 // 设置页退后台/锁屏时 appIsActive=false → 恢复 0.25s 发布，锁屏歌词照常更新。
                 // 列表页 1.0s 发布（底栏扫光 TimelineView 外推 ≤1.15s 仍连续）；播放页 0.25s 跟手。
                 let settingsForeground = page == .settings && appIsActive
-                if !settingsForeground {
-                    let now = Date().timeIntervalSince1970
+                let now = Date().timeIntervalSince1970
+                // 2.3.4：列表正在被拖动 / 滚动 / 左右翻页（libraryPager 被动 DragGesture）时暂停发布，
+                // 避免每 1s 的页体重算恰好撞上原生分页动画；松手 0.65s 后自动恢复。
+                let dragSuppressed = !isPlayerPresented && now < interactionSuppressUntil
+                if !settingsForeground, !dragSuppressed {
                     let minInterval: TimeInterval = isPlayerPresented ? 0 : (page == .settings ? 0.25 : 1.0)
                     if now - lastProgressPublishAt >= minInterval {
                         lastProgressPublishAt = now
