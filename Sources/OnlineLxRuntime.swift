@@ -343,10 +343,10 @@ final class LxScriptInstance {
         if (payload === undefined) payload = 'null';
         __lxHostCallDone(callId, true, payload);
       }, function (err) {
-        __lxHostCallDone(callId, false, String(err && (err.stack || err.message) || err || '未知错误'));
+        __lxHostCallDone(callId, false, String(err && (err.message || err.stack) || err || '未知错误'));
       });
     } catch (e) {
-      __lxHostCallDone(callId, false, String(e && (e.stack || e.message) || e || '未知错误'));
+      __lxHostCallDone(callId, false, String(e && (e.message || e.stack) || e || '未知错误'));
     }
   };
 
