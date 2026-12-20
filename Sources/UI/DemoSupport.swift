@@ -259,7 +259,7 @@ extension AppModel {
             }
             // 演示两条本机导入音频（Documents/本地音乐 + 设备歌词；一条已配词、一条待配词）。
             let importedSeeds: [(name: String, bytes: Int)] = [
-                ("夏日晚风 - 本机导入.flac", 6_291_456),
+                ("夏日晚风.flac", 6_291_456),
                 ("周深 - 大鱼.mp3", 4_521_000)
             ]
             try? fm.createDirectory(at: AppPaths.localMusicDir, withIntermediateDirectories: true)

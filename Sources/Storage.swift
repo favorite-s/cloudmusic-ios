@@ -52,9 +52,10 @@ enum AppPaths {
         accountDir(key).appendingPathComponent("library.json")
     }
 
-    /// 把旧版全局 library.json 迁移给当前账号（仅当该账号还没有自己的库时）；迁移后不再保留旧文件。
-    static func migrateLegacyLibraryIfNeeded(_ key: String) {
-        guard !key.isEmpty else { return }
+    /// 把旧版全局 library.json 迁移给当前账号（仅当该账号还没有自己的库、且正是上次登录的账号时）；
+    /// 避免退出后换另一个账号时把旧账号的库迁移给新账号。迁移后不再保留旧文件。
+    static func migrateLegacyLibraryIfNeeded(_ key: String, previousKey: String) {
+        guard !key.isEmpty, previousKey == key else { return }
         let dest = libraryFile(key)
         guard !fm.fileExists(atPath: dest.path), fm.fileExists(atPath: library.path) else { return }
         do {

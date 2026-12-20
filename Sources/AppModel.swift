@@ -251,6 +251,7 @@ final class AppModel: ObservableObject {
     }
 
     private func applyAccountIdentity(key: String, label: String) {
+        let previousKey = accountKey
         accountKey = key
         accountLabel = label
         StoreIO.save(PersistedAccount(key: key, label: label), to: AppPaths.account)
@@ -276,7 +277,7 @@ final class AppModel: ObservableObject {
             persistedSync = SyncPersistedState(owner: key)
         }
         // 云盘曲库跟账号走：accounts/<key>/library.json；旧版全局 library 首次迁移给当前账号。
-        AppPaths.migrateLegacyLibraryIfNeeded(key)
+        AppPaths.migrateLegacyLibraryIfNeeded(key, previousKey: previousKey)
         songs = StoreIO.load([Song].self, from: AppPaths.libraryFile(key)) ?? []
         migrateAllDownloadedLyricsToDeviceIfNeeded()
         authState = .loggedIn
