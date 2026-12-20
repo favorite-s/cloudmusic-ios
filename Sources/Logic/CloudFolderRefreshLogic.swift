@@ -30,6 +30,8 @@ enum CloudFolderRefreshLogic {
         var seenNew = Set<String>()
         for f in files {
             guard AudioSupport.isSupported(f.name), f.size > 0, f.size <= maxFileSize else { continue }
+            // 同一次列目录里新文件重复出现：只认第一条（不要用第二条把刚加的 name/size 改掉）。
+            if seenNew.contains(f.id) { continue }
             if let i = indexByID[f.id] {
                 if result[i].name != f.name || result[i].size != f.size {
                     result[i].name = f.name
@@ -37,7 +39,7 @@ enum CloudFolderRefreshLogic {
                     updated += 1
                 }
             } else {
-                guard seenNew.insert(f.id).inserted else { continue }
+                seenNew.insert(f.id)
                 indexByID[f.id] = result.count
                 result.append(Song(id: f.id, name: f.name, size: f.size))
                 added += 1
