@@ -92,7 +92,7 @@
 - **删除 / 恢复**：从曲库删除（隐藏 + 清缓存 + 写墓碑），在「已删除」中恢复；随账号同步；恢复后重新出现在云盘音乐与收藏。
 - **按账号缓存**：`accounts/<encryptAccount>/` 下保存该账号的**云盘曲库 `library.json`**、歌词、封面、自动缓存与自定义歌词 / 偏移；换账号互不可见、切回原账号不用重下；退出登录只清内存与登录态，不删缓存。已下载 / 本地音乐 / 设备歌词 / 最近播放为设备级，退出换号仍保留（详见 2.2.0）。
 - **下载 / 滚动缓存**：4 路并发、2MB 分块、可暂停续传；自动缓存当前歌曲并预取下一首；默认上限 **150MB**（可在设置改 10–4096MB），超限自动淘汰最旧（保护正在播放）；手动下载单独存到「文件」App → 我的 iPhone → **云盘音乐 → 云盘音乐下载**，不参与淘汰；下载完成自动抓取歌词写设备层 + 同名 `.lrc`；设置里有完整缓存统计与分别清理。
-- **设置**：显示设置提示、自动整理曲库、合并同名歌曲、预加载歌曲（滚动缓存）、歌曲缓存上限、已下载 / 已删除列表、主题、歌词颜色、账号与退出登录、云同步状态 / 立即同步 / 自动同步提示、诊断日志 / 详细日志 / 导出日志 / 清空日志、缓存统计与五个清理按钮、打赏作者 · 为爱发电（支付宝二维码）、关于。
+- **设置**：显示设置提示、自动整理曲库、合并同名歌曲、预加载歌曲（滚动缓存）、歌曲缓存上限、已下载 / 已删除列表、主题、歌词颜色、账号与退出登录、云同步状态 / 立即同步 / 自动同步提示、诊断日志 / 详细日志 / 导出日志 / 清空日志、缓存统计与五个清理按钮、关于（免费工具 · 无广告 / 无会员 · 不接受捐赠与商业合作）。
 - **诊断日志**：`diag.log` 2MB + 2MB 滚动；设置里导出到「文件」App → 云盘音乐 → 云盘音乐日志，可分享；不含 Cookie、密码、完整直链。设置 → 在线调试还可通过局域网 HTTP 实时读取状态 / 歌单 / 日志 / 截图（见 [docs/ONLINE-DEBUG.md](docs/ONLINE-DEBUG.md)）。
 - **图标**：与手机 / 电脑版统一的新图标（深色底 + 蓝色唱片 + 白色音符），全屏 1024 图标，无透明角。
 
@@ -107,8 +107,8 @@
 | ![歌词页](docs/screenshots/04-lyrics.jpg) | ![设置](docs/screenshots/05-settings.jpg) |
 | **我喜欢的** | **抽屉导航** |
 | ![我喜欢的](docs/screenshots/02-favorites.jpg) | ![抽屉](docs/screenshots/07-drawer.jpg) |
-| **浅色 · 正在播放** | **打赏作者 · 为爱发电** |
-| ![浅色播放](docs/screenshots/08-light-player.jpg) | ![打赏](docs/screenshots/09-support.jpg) |
+| **浅色 · 正在播放** | **歌词搜索（2.2.1）** |
+| ![浅色播放](docs/screenshots/08-light-player.jpg) | ![歌词搜索](docs/screenshots/24-lyric-search.jpg) |
 | **已下载** | **已删除 / 可恢复** |
 | ![已下载](docs/screenshots/10-downloaded.jpg) | ![已删除](docs/screenshots/11-deleted.jpg) |
 | **搜索** | **欢迎 / 登录** |
@@ -238,9 +238,9 @@ DebugServer.swift        局域网在线调试 HTTP 服务（:8899，状态/歌�
   Models.swift             数据模型（收藏 / 墓碑 / 删除事件 / 设置 / 统计）
   Logic/                   纯逻辑：SongName/Organizer、LyricsLogic、SyncLogic（可单测）
   UI/                      Theme、MainScreen、NowPlayingView、SettingsView、
-                           LyricSearchView、WelcomeLogin、Overlays
+                           LyricSearchView、WelcomeLogin
 Tests/LogicTests.swift     逻辑单测
-Assets.xcassets/           新 AppIcon、Logo、SupportQR、AccentColor
+Assets.xcassets/           新 AppIcon、Logo、AccentColor
 project.yml                XcodeGen 工程描述
 .github/workflows/build.yml 云构建流水线
 ```

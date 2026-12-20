@@ -1249,8 +1249,12 @@ final class OnlineLxRuntime {
         let ordered = enabled.filter { $0.id == track.sourceId } + enabled.filter { $0.id != track.sourceId }
         var failures: [String] = []
         var tried = 0
-        for source in ordered {
+        // iOS 试听总预算 20s：410 死链 / 上游慢时按顺序回退但不要拖 40–80s。
+        let started = Date()
+        let deadline: TimeInterval = 20
+        searchLoop: for source in ordered {
             if tried >= OnlineLxSupport.maxResolveScripts { break }
+            if Date().timeIntervalSince(started) > deadline { break }
             let inst: LxScriptInstance
             do { inst = try await loadSource(source) }
             catch { failures.append("\(source.name)：\(lxSafeError(error))"); continue }
@@ -1258,6 +1262,8 @@ final class OnlineLxRuntime {
             tried += 1
             let qlist = OnlineLxSupport.normalizeQualityList(info.qualitys, qualityMode: quality)
             for q in qlist.prefix(3) {
+                let elapsed = Date().timeIntervalSince(started)
+                if elapsed > deadline { break searchLoop }
                 do {
                     var musicInfoObj: Any = [String: Any]()
                     if let d = track.musicInfoJSON.data(using: .utf8),
@@ -1268,7 +1274,7 @@ final class OnlineLxRuntime {
                         return "{}"
                     }()
                     let raw = try await inst.call(action: "musicUrl", source: track.platform, infoJSON: infoJSON,
-                                                   timeout: 22, label: "LX 取链")
+                                                   timeout: max(3, min(10, deadline - elapsed)), label: "LX 取链")
                     let urlStr = OnlineLxSupport.extractURL(raw)
                     guard let url = URL(string: urlStr), let scheme = url.scheme?.lowercased(),
                           scheme == "http" || scheme == "https" else {
@@ -1282,6 +1288,9 @@ final class OnlineLxRuntime {
                     }
                     let fallbackFormat = OnlineLxSupport.formatOfQuality(q)
                     let format = OnlineLxSupport.formatFromContentType(probe.contentType, url: url, fallback: fallbackFormat)
+                    guard ["mp3", "m4a", "aac", "flac", "wav"].contains(format) else {
+                        throw LxRuntimeError.message("iOS AVPlayer 不支持 \(format) 格式（HTTP \(probe.status)，\(probe.contentType)）")
+                    }
                     return OnlineResolvedTrack(
                         url: url,
                         format: format,
