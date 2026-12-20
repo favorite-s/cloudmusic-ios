@@ -580,21 +580,9 @@ final class AppModel: ObservableObject {
         // 「我喜欢的」固定按收藏时间新→旧（与 Android FAV_ORDER 一致），不受本地音乐排序影响。
         // 合并组用组内被收藏成员的 addedAt；没有时间的老收藏垫后，按当前顺序倒序。
         if !favorites.isEmpty && !plan.favorites.isEmpty {
-            var addedAtByRep: [String: Int64] = [:]
-            for song in activeSongs where favoriteSongIds.contains(song.id) {
-                let rep = plan.favoriteRepByRawId[song.id] ?? song.id
-                let matched = favorites.filter { SyncLogic.favoriteMatched($0, song: song) }
-                guard let newest = matched.map({ $0.addedAt }).max() else { continue }
-                addedAtByRep[rep] = max(addedAtByRep[rep] ?? 0, newest)
-            }
-            var titleKeyByRep: [String: String] = [:]
-            for rep in plan.favorites {
-                titleKeyByRep[rep.id] = plan.titleKeyByRawId[rep.id]
-                    ?? LibraryOrganizer.titleKey(rep, organize: true)
-            }
-            plan.favorites = LibraryOrganizer.orderFavorites(plan.favorites,
-                                                             addedAtByRepId: addedAtByRep,
-                                                             titleKeyByRepId: titleKeyByRep)
+            plan.favorites = LibraryOrganizer.favoriteDisplaySongs(plan: plan, activeSongs: activeSongs,
+                                                                   favoriteIds: favoriteSongIds,
+                                                                   favorites: favorites)
         }
 
         var base: [Song] = []

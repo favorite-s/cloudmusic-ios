@@ -206,6 +206,50 @@ final class NameLogicTests: XCTestCase {
         XCTAssertEqual(ordered.map { $0.name }, ["同名 B.mp3", "同名 B.mp3", "同名 A.mp3"])
         XCTAssertEqual(ordered.map { $0.size }, [6_291_456, 5_242_880, 5_242_880])
     }
+
+    func testFavoritesDisplayOrderMatchesThreeWayVector() {
+        // 与 Android / PC 对拍过的固定向量：organize=true, mergeSameName=true。
+        // 组 ts=max(组内 addedAt)，0 最后；同 ts 代表行 id 字符串 UTF-16 降序。
+        let songs = [
+            Song(id: "1000", name: "歌手 - 甲.mp3", size: 100),
+            Song(id: "999", name: "歌手 - 乙.mp3", size: 100),
+            Song(id: "900", name: "歌手 - 丙.mp3", size: 100),
+            Song(id: "800", name: "歌手 - 丁.mp3", size: 100),
+            Song(id: "700", name: "歌手 - 戊.mp3", size: 100),
+            Song(id: "600", name: "歌手 - 己.mp3", size: 100),
+            Song(id: "z0", name: "歌手 - 零.mp3", size: 100),
+            Song(id: "g1", name: "歌手 - 组内版本.mp3", size: 100),
+            Song(id: "g2", name: "歌手 - 组内版本.flac", size: 200),
+            Song(id: "h1", name: "歌手 - 同大小版本.flac", size: 200),
+            Song(id: "h2", name: "歌手 - 同大小版本.mp3", size: 200)
+        ]
+        let favorites = [
+            FavoriteItem(songId: "1000", name: "歌手 - 甲.mp3", size: 100, addedAt: 300),
+            FavoriteItem(songId: "999", name: "歌手 - 乙.mp3", size: 100, addedAt: 300),
+            FavoriteItem(songId: "900", name: "歌手 - 丙.mp3", size: 100, addedAt: 300),
+            FavoriteItem(songId: "800", name: "歌手 - 丁.mp3", size: 100, addedAt: 300),
+            FavoriteItem(songId: "700", name: "歌手 - 戊.mp3", size: 100, addedAt: 200),
+            FavoriteItem(songId: "600", name: "歌手 - 己.mp3", size: 100, addedAt: 0),
+            FavoriteItem(songId: "z0", name: "歌手 - 零.mp3", size: 100, addedAt: 0),
+            FavoriteItem(songId: "g1", name: "歌手 - 组内版本.mp3", size: 100, addedAt: 600),
+            FavoriteItem(songId: "g2", name: "歌手 - 组内版本.flac", size: 200, addedAt: 100),
+            FavoriteItem(songId: "h1", name: "歌手 - 同大小版本.flac", size: 200, addedAt: 400),
+            FavoriteItem(songId: "h2", name: "歌手 - 同大小版本.mp3", size: 200, addedAt: 400)
+        ]
+        let favoriteIds = Set(songs.filter { song in
+            favorites.contains { SyncLogic.favoriteMatched($0, song: song) }
+        }.map { $0.id })
+        XCTAssertEqual(favoriteIds.count, 11, "strict-id：11 条收藏都应只匹配自己的 id")
+        let plan = LibraryOrganizer.buildPlan(songs: songs, favoriteIds: favoriteIds,
+                                              organize: true, mergeSameName: true, sortMode: 0)
+        let ordered = LibraryOrganizer.favoriteDisplaySongs(plan: plan, activeSongs: songs,
+                                                             favoriteIds: favoriteIds, favorites: favorites)
+        XCTAssertEqual(ordered.map { $0.id },
+                       ["g2", "h1", "999", "900", "800", "1000", "700", "z0", "600"])
+        // 代表行：g 组取 size 更大的 g2（即使 g1 的 addedAt 更大）；h 组同 size 取 id 较小 h1。
+        XCTAssertEqual(plan.favoriteRepByRawId["g1"], "g2")
+        XCTAssertEqual(plan.favoriteRepByRawId["h2"], "h1")
+    }
 }
 
 final class LyricsLogicTests: XCTestCase {

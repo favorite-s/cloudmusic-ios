@@ -253,6 +253,26 @@ enum LibraryOrganizer {
         }.map { $0.element }
     }
 
+    /// 「我喜欢的」显示顺序（供 AppModel.rebuildDisplay 与单测共用）：
+    /// 先按 strict-id 匹配得到每组的 addedAt（组内 max）与 titleKey，再交给 `orderFavorites`。
+    /// 代表行 = 组内已收藏版本中 size 最大、同 size 取 id 字符串较小者（由 buildPlan 选出）。
+    static func favoriteDisplaySongs(plan: LibraryPlan, activeSongs: [Song],
+                                     favoriteIds: Set<String>, favorites: [FavoriteItem]) -> [Song] {
+        var addedAtByRep: [String: Int64] = [:]
+        for song in activeSongs where favoriteIds.contains(song.id) {
+            let matched = favorites.filter { SyncLogic.favoriteMatched($0, song: song) }
+            guard let newest = matched.map({ $0.addedAt }).max() else { continue }
+            let rep = plan.favoriteRepByRawId[song.id] ?? song.id
+            addedAtByRep[rep] = max(addedAtByRep[rep] ?? 0, newest)
+        }
+        var titleKeyByRep: [String: String] = [:]
+        for rep in plan.favorites {
+            titleKeyByRep[rep.id] = plan.titleKeyByRawId[rep.id] ?? titleKey(rep, organize: true)
+        }
+        return orderFavorites(plan.favorites, addedAtByRepId: addedAtByRep,
+                              titleKeyByRepId: titleKeyByRep)
+    }
+
     /// 按 UTF-16 code unit 比较的字典序；返回 >0 表示 lhs 排在后面（降序时 lhs 优先）。
     private static func utf16Descending(_ lhs: String, _ rhs: String) -> Int {
         let a = Array(lhs.utf16)

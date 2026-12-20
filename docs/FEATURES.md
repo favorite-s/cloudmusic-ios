@@ -157,4 +157,5 @@
 - **底部播放条（对齐 Android）**：`MiniDiscCover`（42pt 圆形封面 + 24°/s 旋转 + 外圈进度环，环色=歌词色）；歌名 15；第二行帧级扫光歌词，无歌词回落「歌手 · 大小」；按钮 36/48/36 圆底（播放主题渐变）；去掉旧顶部进度线；圆角 22。
 - **播放页下方（对齐 Android）**：`PlayerSeekBar` 改成进度条 + 右侧 `当前/总长` 一行；偏移仅两个胶囊（移去中间数值；长按任一胶囊归零 + Toast）；工具行换歌词 / 下载为等宽纯文字（无图标、无圆点）；颜色 6 点；控制行 36/48/72/48/36 圆底玻璃按钮（模式图标用 sub 色）。
 - **「我喜欢的」排序**：`LibraryOrganizer.orderFavorites` 显示层排序（不改 JSON）：组内最大 addedAt 降序 → 0 时间垫后 → 同 ts 按 UTF-16 code unit 降序 `代表行 song id 字符串 → rawName → size → titleKey`；代表仍为组内最大 size 收藏版、同 size 取较小 id；不受本地 sortMode 影响；搜索仅过滤。
+- **严格 id 收藏匹配**：`SyncLogic.favoriteMatched` 改为「有非空 songId → 只认 id；缺 id 的旧收藏才按 name+size 回退」；修掉同名同大小多副本被误判已收藏（favoriteMatched 50→33），连带修正心形、bestFav 代表、组内 max addedAt 与排序。与 Android 严格 id 语义对齐。
 - **三端对齐**：与 Android / PC 会话确认 id-first 最终版；Android 按 `songTitleKey` 分组键、PC `groupingTitleKey` 仅作最后兜底；固定样本对拍（见 `docs/VERIFICATION-2.1.0.md`）。
