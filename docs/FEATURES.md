@@ -1,13 +1,13 @@
-# 功能对照：手机版 9.17.0 / 电脑版 1.1.0 → iOS 2.1.0
+# 功能对照：手机版 9.17.0 / 电脑版 1.1.0 → iOS 2.2.0
 
-> 2.1.0 对齐 Android 的封面/歌词页手势、帧级平滑扫光、底部播放条（旋转碟片 + 外圈进度 + 扫光歌词 + 圆底按钮）、播放页下方布局，以及「我喜欢的」按 addedAt 新→旧排序（三端统一 id-first tie-break）。2.0.2 的 ATS 修复 / 2.0.1 的扫描边扫边出与在线调试都保留。下表主要为 2.0.1 功能对照，2.1.0 的变更见文末。
+> **2.2.0 新增**：本地音乐 = 云盘下载 + 本机导入 + 设备歌词；已下载 = 下载管理 / 文件（设备级）；云盘音乐 / 我喜欢的 / 已删除跟账号，已下载 / 本地音乐 / 设备歌词 / 最近播放跟设备；云盘库按账号存储；下载歌曲自动配歌词 + 设备层 canonical；退出 / 换号未登录本地入口。2.1.0 的封面/歌词页手势、帧级平滑扫光、底部播放条、播放页下方布局与 id-first 收藏排序都保留。下表主要为 2.0.1 功能对照，2.1.0 / 2.2.0 变更见文末。
 
 来源：`session-9568d98d-…`（手机版 9.9.x→9.17.0 迭代）、`session-c2123ab8-…`（电脑版）、
 `cloudmusic-grok/CURRENT.md` / `RELEASE-20261219.md` / `SYNC-STANDARD-v2.md`、`cloudmusic-pc/README.md` / `使用说明.txt`。
 
 ## 一、账号与登录
 
-| 参考版本行为 | iOS 2.1.0 |
+| 参考版本行为 | iOS 2.2.0 |
 |---|---|
 | 天翼云盘网页登录，桌面 UA + 登录 iframe 适配 + 滑块 touch→mouse 桥 | ✅ WKWebView + 同样的 `login_fix.js` 移植 |
 | 登录成功自动进入曲库 | ✅ 页面完成 → DOM 判断登录表单消失 → 自动 `getUserBriefInfo` 验证 → 进入 |
@@ -18,7 +18,7 @@
 
 ## 二、曲库
 
-| 参考版本行为 | iOS 2.1.0 |
+| 参考版本行为 | iOS 2.2.0 |
 |---|---|
 | 递归扫描 `folderId=-11` 根目录与子目录、分页、并发 | ✅ 4 文件夹并发、每目录 60/页、最多 200 页 |
 | 扫描失败不覆盖旧曲库；空结果处理 | ✅ 任一页失败 → 恢复扫描前的旧曲库并提示；不落盘 |
@@ -41,7 +41,7 @@
 
 ## 三、播放
 
-| 参考版本行为 | iOS 2.1.0 |
+| 参考版本行为 | iOS 2.2.0 |
 |---|---|
 | 云盘流播放、直链解析、多路兜底 | ✅ `getFileInfo.downloadUrl` → `getFileDownloadUrl` 兜底 → 手动 302 → CDN |
 | 仅向 `*.cloud.189.cn` 发 Cookie | ✅ `CloudClient.isCloudHost` + `StreamLoader` 只在云盘 host 带 Cookie |
@@ -64,7 +64,7 @@
 
 ## 四、歌词
 
-| 参考版本行为 | iOS 2.1.0 |
+| 参考版本行为 | iOS 2.2.0 |
 |---|---|
 | 自动歌词：网易云 / LRCLIB / QQ / 酷狗 多来源池，按歌曲时长挑最吻合 | ✅ 4 来源并发 + 按时长/结尾时间挑选 |
 | 自动缓存 30 天、按账号存；切歌秒出 | ✅ `.lrc` 文件 + mtime TTL 30 天；缓存先显示 |
@@ -82,7 +82,7 @@
 
 ## 五、收藏 / 删除 / 同步（v2）
 
-| 参考行为 | iOS 2.1.0 |
+| 参考行为 | iOS 2.2.0 |
 |---|---|
 | 云盘根目录唯一名单 `云盘音乐收藏名单-*.json`，旧前缀迁移 | ✅ 识别并优先最新；上传新名 `云盘音乐收藏名单-…` |
 | `favorites[]` + `addedAt` | ✅ |
@@ -104,7 +104,7 @@
 
 ## 六、下载 / 缓存 / 设置
 
-| 参考行为 | iOS 2.1.0 |
+| 参考行为 | iOS 2.2.0 |
 |---|---|
 | 手动下载：进度、暂停、继续、重试 | ✅ 4 路 2MB 分块，断点续传；失败重试 3 轮 |
 | 下载面板 | ✅ 「已下载」顶部下载管理卡片 + 行内进度环 |
@@ -122,13 +122,13 @@
 | 诊断日志 / 详细日志 / 导出 / 清空 | ✅ 2MB + 2MB 滚动；导出到「文件」→ 云盘音乐 → 云盘音乐日志；ShareLink |
 | 打赏作者 · 为爱发电（支付宝码，本地资源） | ✅ 设置 + 抽屉入口 + 弹窗；同一张二维码 |
 | 退出登录 | ✅ |
-| 关于 / 版本 | ✅ 2.1.0 (30) |
+| 关于 / 版本 | ✅ 2.2.0 (40) |
 | 开屏广告/隐私页/更新 | ➖ 无广告、无更新检查；自签版手动覆盖安装 |
 | 在线调试（2.0.1 新增，iOS 替代 Android 的 adb 调试） | ✅ 设置 → 在线调试：局域网 HTTP `:8899`；`/status`、`/songs`、`/logs`、`/session`、`/screenshot.png`；`POST /action/scan|sync|play|pause|resume|toggle|next|prev|seek`；可关闭 |
 
 ## 七、界面（用户反馈里提到的细节）
 
-- 主界面：大标题 + 菜单 + 排序 + 蓝色「扫描」胶囊；搜索框；本地 / 我喜欢分段；带序号、封面、歌手/大小、下载、心形的列表；当前行高亮 + waveform；底部悬浮播放条（2.1.0：旋转圆形封面 + 外圈进度描边、歌名 + 帧级扫光歌词、36/48/36 圆底按钮）。
+- 主界面：大标题 + 菜单 + 排序 + 蓝色「扫描」胶囊；搜索框；云盘音乐 / 我喜欢的分段；带序号、封面、歌手/大小、下载、心形的列表；当前行高亮 + waveform；底部悬浮播放条（2.1.0：旋转圆形封面 + 外圈进度描边、歌名 + 帧级扫光歌词、36/48/36 圆底按钮）。
 - 正在播放（2.1.0 对齐 Android）：封面页整个上半区轻点或上滑 → 歌词页；歌词页点某句跳转、点空白处或顶部下滑 → 回封面页；右上角「歌词 / 封面」按钮；标题 / 歌手 / 大小；两行歌词预览（帧级平滑扫光）；进度条 + 右侧「当前/总长」；两个偏移胶囊（长按归零）；换歌词 / 下载等宽文字；6 色卡；36 / 48 / 72 / 48 / 36 圆底玻璃控制行。歌词页：全屏居中滚动、当前行扫光、已唱行着色、可点歌词跳转、切歌后自动居中。
 - 动效：页面切换 spring；封面页 ↔ 歌词页 0.26s 淡入；抽屉滑入；心形弹跳；播放按钮缩放；toast 从顶部滑入；列表定位 easeInOut 0.38s；主题动态色即时切换。没有转场快照闪烁。
 - 深 / 浅色：自适应色板；浅色下文字、卡片、阴影、歌词色板均单独适配。
@@ -159,3 +159,16 @@
 - **「我喜欢的」排序**：`LibraryOrganizer.orderFavorites` 显示层排序（不改 JSON）：组内最大 addedAt 降序 → 0 时间垫后 → 同 ts 按 UTF-16 code unit 降序 `代表行 song id 字符串 → rawName → size → titleKey`；代表仍为组内最大 size 收藏版、同 size 取较小 id；不受本地 sortMode 影响；搜索仅过滤。
 - **严格 id 收藏匹配**：`SyncLogic.favoriteMatched` 改为「有非空 songId → 只认 id；缺 id 的旧收藏才按 name+size 回退」；修掉同名同大小多副本被误判已收藏（favoriteMatched 50→33），连带修正心形、bestFav 代表、组内 max addedAt 与排序。与 Android 严格 id 语义对齐。
 - **三端对齐**：与 Android / PC 会话确认 id-first 最终版；Android 按 `songTitleKey` 分组键、PC `groupingTitleKey` 仅作最后兜底；固定样本对拍（见 `docs/VERIFICATION-2.1.0.md`）。
+
+## 十一、iOS 2.2.0 更新（账号归属 / 本地音乐 / 已下载 / 设备歌词）
+
+- **导航定序**：原「本地音乐」（云盘扫描库）→「云盘音乐」（tab 也改名）；新增独立「本地音乐」页；抽屉固定顺序：**云盘音乐、我喜欢的、最近播放、本地音乐、已下载、已删除**。
+- **账号归属**：`AppPaths.libraryFile(key)` → `accounts/<key>/library.json`；`applyAccountIdentity` 加载对应账号库；退出保留文件、清内存；旧全局 `library.json` 仅迁移给上次登录的同账号（`previousKey == key`），防换号串库；新登录 / 无库自动扫描。我喜欢的 / 已删除仍 owner + 云同步；自动滚动缓存仍按账号。
+- **设备级资料**：`downloads.json` + `Documents/云盘音乐下载`（已下载）；`Documents/本地音乐`（导入音频）；`local_lyrics.json`（DeviceLyricsState：chosen / auto / offsets，设备歌词层）；同名 `.lrc` 旁路；`local_covers/`（设备封面副本）；`recent.json`（最近播放）。退出 / 换号不删；欢迎页「本地音乐 / 已下载（本机 N 首）」→ `LocalOnlyRoot`（无需登录，仅本地音乐 / 已下载，可播；「登录 / 换号」返回欢迎页）。
+- **本地音乐**：`downloadedDoneSongs() + localSongs`，默认下载新→旧再导入；行标「已下载 / 本机导入」；行尾「歌词 / 配歌词」badge；轻点播放（`localAudioURL`：下载 → 导入 → 账号缓存 → 网络）；长按换歌词 / 编辑、删除下载文件或本机导入文件。
+- **导入本机音频**：`LibraryPage` 右上「导入」→ `.fileImporter`（UTType.audio + 各扩展名；多选）；`importLocalMusic` 安全作用域拷贝到 `Documents/本地音乐`，同名 `.lrc` 一并拷贝；`refreshLocalMusic` 递归扫描、稳定 `local:<md5(相对路径)>` id；同名 `.lrc` 种子到设备 auto；文件 App 可见；`deleteLocalSong` 删音频 + .lrc + 设备歌词 + 最近播放项。
+- **已下载**：仅云端手动下载的完成记录；保留 activeDownloadsPanel（下载中 / 暂停 / 失败 / 重试 / 取消）与 done 列表；`downloadedSong(for:)` 对当前账号库 fallback（不依赖当前账号 library）；删除文件 / 清缓存；设备级。
+- **下载歌曲配歌词**：`finishDownload` → `prepareDeviceLyricsAfterDownload`：先 `migrateAccountLyricsToDeviceIfNeeded`（账号 chosen / 最新缓存 / offset 只补空不覆盖），否则后台 `LyricProviders.fetchBest`（duration 0）→ 设备 auto + `.lrc`；`applyAccountIdentity` 时为所有 done 下载补迁；`loadLyrics` 对 `isDeviceOwnedSong`（下载 / 导入）优先设备 chosen → 设备 auto（30 天）→ 自动抓；`storeAutoLyric` 写设备层 + `.lrc`；`useChosenLyric` 写设备 chosen + `.lrc`；`adjustLyricOffset` / `resetLyricOffset` 写设备 offsets；仅登录且当前账号库或收藏仍含该 id（非导入）时镜像账号 chosen / offsets 并 `markSyncDirtyAndSchedule`；`reloadCurrentLyricsFromStore` / `migrateAll...` 保证账号层不覆盖设备层。
+- **最近播放**：`recentDisplaySongs(activeSongs:)` 解析顺序：当前云盘 active → 已下载 done → 本地导入；再按 name+size fallback；云盘项仍套 plan rep；解析不到过滤；`rebuildDisplay` `.recent` 使用它。`restorePlaybackIfNeeded` 也能恢复设备级下载 / 导入歌曲。
+- **其他**：`DeviceLyricsState` Codable 容错；`DebugServer /status` 增 `localSongs / localMediaCount / localOnlyMode / deviceLyricsChosen / deviceLyricsAuto / deviceLyricsOffsets / hasDeviceMedia`，`pageName` 加 `localMusic`；封面 `CoverStore` 增加 `local_covers` 设备副本（空账号也能缓存 / 读）；`onAppBecameActive` 本地音乐页刷新导入目录。
+- **验证**：35/35 单测；模拟器 24 屏（新增 `22-local-music`：下载 + 本机导入 + 歌词 badge + 底栏；`23-welcome-local`：退出后本地入口）；在线调试烟测版本 2.2.0。详见 `docs/VERIFICATION-2.2.0.md`。

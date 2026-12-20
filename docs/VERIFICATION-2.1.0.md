@@ -118,8 +118,9 @@
 ## 4. 模拟器 UI 走查（22 屏）
 
 - Workflow：`.github/workflows/ui-snapshots.yml`（`-uiDemo` 演示数据；不连云盘）
-- 运行：**#50582335226** — https://github.com/favorite-s/cloudmusic-ios/actions/runs/50582335226
+- 运行：**#50583441323** — https://github.com/favorite-s/cloudmusic-ios/actions/runs/50583441323
 - 状态：**success**（22 张截图 + 7 个 debug 证据文件）；`21-main-playing` 为新增：我喜欢的 + 新版底部播放条。
+- 备注：首次截图 run #50582335226 在最后 HTTP 烟测失败（新增的 `21-main-playing` 没带 `-uiDebugServer`，服务未启动）；给该屏补上 `-uiDebugServer` 后重跑 #50583441323 成功（详见 §4）。
 - 新增 / 变化的截图：`02-favorites`（addedAt 新→旧：素颜 (Live)、在人间、起风了、青狐媚、摄影艺术）、`03-player`（新下方布局）、`04-lyrics`、`08-light-player`、`21-main-playing`（新底部播放条 + 我喜欢的）、`05/06/18/20`（版本 2.1.0）。
 - 在 `ui-snapshots.yml` 的 HTTP 烟测：断言 `version == 2.1.0`、`/status`、`/songs`、`/logs`、`/screenshot.png`、`POST /action/play`，输出 `DEBUG_SMOKE_OK`；证据在 `docs/debug-smoke/`。
 - 22 张：`00-welcome`、`01-main`、`02-favorites`、`03-player`、`04-lyrics`、`05-settings`、`06-settings-light`、`07-drawer`、`08-light-player`、`09-support`、`10-downloaded`、`11-deleted`、`12-search`、`13-login`、`14-settings-library`、`15-settings-cache`、`16-settings-sync`、`17-settings-diagnostics`、`18-settings-about`、`19-scanning`、`20-settings-debug`、`21-main-playing`。
