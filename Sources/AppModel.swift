@@ -149,6 +149,10 @@ final class AppModel: ObservableObject {
     var pendingResumePosition: Double?
     var playbackSnapshot = PlaybackSnapshot()
     var playbackSaveCounter = 0
+    /// 非播放页降频发布 progress（0.5s / 设置页 0.75s），避免每次 tick 让 671 首列表 / 整页设置一起重算。
+    var lastProgressPublishAt: TimeInterval = 0
+    /// 缓存统计后台枚举任务（不在主线程扫描 cover / meta / audio 目录）。
+    var cacheStatsTask: Task<Void, Never>?
     var streamRetryCount = 0
     var prefetchedURLs: [String: (url: URL, at: Date)] = [:]
     var preloadTask: Task<Void, Never>?
@@ -576,6 +580,15 @@ final class AppModel: ObservableObject {
     // MARK: - Rebuild display (search / sort / grouping / pages)
 
     func rebuildDisplay() {
+        // 设置页不显示列表：点「设置」时完全不需要构建 671 首的 plan / 收藏排序 / 搜索过滤。
+        // 旧实现每次都 buildPlan，再在 SettingsView.onAppear 同步扫目录统计缓存 → 点设置明显卡。
+        // 离开设置页时 selectPage(.library/...) 会重新 rebuildDisplay。
+        if page == .settings {
+            visibleSongs = []
+            visibleTotal = 0
+            visibleSubtitle = ""
+            return
+        }
         let activeSongs = songs.filter { !isDeleted($0) }
 
         // 收藏 → 当前曲库中的 song.id 集合（id 优先；旧收藏按文件名+大小回退）

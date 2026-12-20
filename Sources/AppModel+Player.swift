@@ -71,6 +71,12 @@ extension AppModel {
 
     func pause() {
         guard currentSong != nil else { return }
+        // 非播放页的 progress 是降频发布的（0.5s / 0.75s）；暂停前先抓一次精确播放位置，
+        // 保证锁屏歌词行、断点、进度条停在真实位置。
+        if let sec = player?.currentTime().seconds, sec.isFinite, sec >= 0 {
+            progress = sec
+            updateCurrentLine(force: true)
+        }
         player?.pause()
         isPlaying = false
         updateNowPlayingInfo()
@@ -227,6 +233,7 @@ extension AppModel {
         streamRetryCount = 0
         pendingResumePosition = nil
         playbackSaveCounter = 0
+        lastProgressPublishAt = 0
 
         lyricOffsetMs = offset(for: song)
         currentCover = CoverStore.shared.cached(song)
@@ -330,9 +337,11 @@ extension AppModel {
                 self?.handleItemStatus(item, gen: gen)
             }
         }
-        // 0.1s 一次（原来是 0.25s）：当前行切换 / 进度条 / 歌词滚动更跟手；
-        // 扫光本身由 SmoothKaraokeText 的 TimelineView 做帧级外推，不依赖这个频率。
-        let interval = CMTime(seconds: 0.1, preferredTimescale: 600)
+        // 0.25s 一次（2.1.0 曾改成 0.1s）：扫光已由 SmoothKaraokeText 的 TimelineView 做帧级外推，
+        // 不依赖这个频率；0.1s 会让 AppModel（单一 EnvironmentObject）每 0.1s 失效，
+        // 导致 671 首列表 / 整页设置跟着重算 —— 真机点设置 / 上下滑发卡的主因之一。
+        // 播放页内仍每 tick 发布（0.25s），列表 / 设置页按 handleTick 再降频到 0.5s / 0.75s。
+        let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
         timeObserver = p.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             Task { @MainActor [weak self] in
                 self?.handleTick(time, gen: gen)
@@ -403,11 +412,19 @@ extension AppModel {
         let sec = time.seconds
         if sec.isFinite, sec >= 0 {
             if abs(sec - progress) > 0.05 {
-                progress = sec
-                updateCurrentLine()
+                // 性能：progress 是 @Published（AppModel 是 EnvironmentObject），每发布一次会让
+                // 整个列表 / 设置页重算。播放页内 0.25s 一次（自动居中、锁屏歌词要跟手）；
+                // 列表页 0.5s、设置页 0.75s 发布一次 —— 底栏扫光由 TimelineView 外推（最多 0.85s）不受影响。
+                let now = Date().timeIntervalSince1970
+                let minInterval: TimeInterval = isPlayerPresented ? 0 : (page == .settings ? 0.75 : 0.5)
+                if now - lastProgressPublishAt >= minInterval {
+                    lastProgressPublishAt = now
+                    progress = sec
+                    updateCurrentLine()
+                }
             }
             playbackSaveCounter += 1
-            if playbackSaveCounter >= 10 {
+            if playbackSaveCounter >= 4 {   // 0.25s × 4 ≈ 1s 落盘
                 playbackSaveCounter = 0
                 savePlaybackState()
             }

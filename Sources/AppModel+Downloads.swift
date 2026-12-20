@@ -411,40 +411,36 @@ extension AppModel {
 
     // MARK: - Cache stats
 
-    private func countFiles(in dir: URL, extensions: Set<String>? = nil) -> (files: Int, bytes: Int64) {
-        guard let en = AppPaths.fm.enumerator(at: dir,
-                                              includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
-                                              options: [.skipsHiddenFiles]) else { return (0, 0) }
-        var files = 0
-        var bytes: Int64 = 0
-        for case let url as URL in en {
-            guard let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-                  v.isRegularFile == true else { continue }
-            if let exts = extensions, !exts.contains(url.pathExtension.lowercased()) { continue }
-            files += 1
-            bytes += Int64(v.fileSize ?? 0)
-        }
-        return (files, bytes)
-    }
-
+    /// 缓存统计改为**后台枚举 + 回主线程发布**：
+    /// 旧实现同步扫 meta(600+) / cover(600+) / audio / downloads 约上千文件；
+    /// 点设置时 SettingsView.onAppear、每次缓存完成、清缓存都会调它 → 主线程卡顿 / 掉帧。
+    /// 现在先取消上一个任务，在 utility 线程统计，回主线程且账号未切换才写入。
     func refreshCacheStats() {
-        var stats = CacheStats()
-        if !accountKey.isEmpty {
-            let meta = countFiles(in: AppPaths.metaDir(accountKey), extensions: ["lrc"])
-            stats.lyricFiles = meta.files
-            stats.lyricBytes = meta.bytes
-            let covers = countFiles(in: AppPaths.coverDir(accountKey), extensions: ["img"])
-            stats.coverFiles = covers.files
-            stats.coverBytes = covers.bytes
-            let audio = countFiles(in: AppPaths.audioDir(accountKey))
-            stats.audioFiles = audio.files
-            stats.audioBytes = audio.bytes
+        cacheStatsTask?.cancel()
+        let key = accountKey
+        cacheStatsTask = Task.detached(priority: .utility) { [weak self] in
+            var stats = CacheStats()
+            if !key.isEmpty {
+                let meta = AppPaths.fileStats(in: AppPaths.metaDir(key), extensions: ["lrc"])
+                stats.lyricFiles = meta.files
+                stats.lyricBytes = meta.bytes
+                let covers = AppPaths.fileStats(in: AppPaths.coverDir(key), extensions: ["img"])
+                stats.coverFiles = covers.files
+                stats.coverBytes = covers.bytes
+                let audio = AppPaths.fileStats(in: AppPaths.audioDir(key))
+                stats.audioFiles = audio.files
+                stats.audioBytes = audio.bytes
+            }
+            let dl = AppPaths.fileStats(in: AppPaths.downloadsDir)
+            stats.downloadFiles = dl.files
+            stats.downloadBytes = dl.bytes
+            stats.logBytes = AppPaths.fileSize(AppPaths.logFile) + AppPaths.fileSize(AppPaths.logRotated)
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self, self.accountKey == key else { return }
+                if self.cacheStats != stats { self.cacheStats = stats }
+                self.cacheRevision &+= 1
+            }
         }
-        let dl = countFiles(in: AppPaths.downloadsDir)
-        stats.downloadFiles = dl.files
-        stats.downloadBytes = dl.bytes
-        stats.logBytes = AppPaths.fileSize(AppPaths.logFile) + AppPaths.fileSize(AppPaths.logRotated)
-        cacheStats = stats
-        cacheRevision &+= 1
     }
 }

@@ -106,6 +106,24 @@ enum AppPaths {
         safeKey(id)
     }
 
+    /// 目录统计（可过滤扩展名；可安全在后台线程调用；支持 Task 取消）。
+    /// 供 refreshCacheStats 在后台枚举 cover / meta / audio，避免点设置 / 缓存完成时主线程扫上千文件。
+    static func fileStats(in dir: URL, extensions: Set<String>? = nil) -> (files: Int, bytes: Int64) {
+        guard let en = fm.enumerator(at: dir, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+                                     options: [.skipsHiddenFiles]) else { return (0, 0) }
+        var files = 0
+        var bytes: Int64 = 0
+        for case let url as URL in en {
+            if Task.isCancelled { break }
+            guard let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  v.isRegularFile == true else { continue }
+            if let exts = extensions, !exts.contains(url.pathExtension.lowercased()) { continue }
+            files += 1
+            bytes += Int64(v.fileSize ?? 0)
+        }
+        return (files, bytes)
+    }
+
     /// 目录占用（字节 + 文件数）。
     static func dirUsage(_ dir: URL) -> (bytes: Int64, files: Int) {
         guard let en = fm.enumerator(at: dir, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],

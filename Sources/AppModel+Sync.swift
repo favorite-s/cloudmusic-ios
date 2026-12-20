@@ -222,7 +222,11 @@ extension AppModel {
             saveDeletedLocal()
             persistChosenLyrics()
             persistOffsets()
-            rebuildDisplay()
+            // 性能：每 2 分钟的自动同步即使没变化也会走这里；旧实现无条件 rebuildDisplay()，
+            // 白白重建 671 首的 plan / 收藏排序。只有显示相关数据变了才重建列表；
+            // 仅歌词 / 偏移变化时只重读当前歌词；全无变化则什么也不做。
+            let displayChanged = result.favoritesChanged || result.removedChanged || result.deletedChanged
+            if displayChanged { rebuildDisplay() }
             if let cur = currentSong, isDeleted(cur) {
                 stopPlayback(clearCurrent: true)
                 showToast("当前歌曲已从其他设备删除")

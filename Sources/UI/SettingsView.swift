@@ -13,7 +13,8 @@ struct SettingsView: View {
             header
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 16) {
+                    // 懒加载：设置页 8 张卡片；以前一次性建完所有卡片，点设置 / 滚动都重。
+                    LazyVStack(spacing: 16) {
                         hintsCard
                         accountCard.id("account")
                         appearanceCard.id("appearance")
