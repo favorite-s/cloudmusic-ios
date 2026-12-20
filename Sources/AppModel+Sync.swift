@@ -5,13 +5,14 @@ extension AppModel {
     // MARK: - Scheduling
 
     func needsForegroundSyncCheck(threshold: TimeInterval = 60) -> Bool {
-        guard authState == .loggedIn, !accountKey.isEmpty else { return false }
+        guard !isDemo, authState == .loggedIn, !accountKey.isEmpty else { return false }
         let last = persistedSync.lastSyncAt
         if last <= 0 { return true }
         return Double(nowMillis() - last) / 1000.0 >= threshold
     }
 
     func onAppBecameActive() {
+        if isDemo { refreshCacheStats(); return }
         guard authState == .loggedIn else { return }
         refreshCacheStats()
         if needsForegroundSyncCheck(threshold: 60) {
@@ -38,7 +39,7 @@ extension AppModel {
     }
 
     func markSyncDirtyAndSchedule() {
-        guard authState == .loggedIn, !accountKey.isEmpty else { return }
+        guard !isDemo, authState == .loggedIn, !accountKey.isEmpty else { return }
         let now = nowMillis()
         persistedSync.dirty = true
         persistedSync.changedAt = now
@@ -49,7 +50,7 @@ extension AppModel {
     }
 
     func scheduleSync(delay: TimeInterval) {
-        guard authState == .loggedIn, !accountKey.isEmpty else { return }
+        guard !isDemo, authState == .loggedIn, !accountKey.isEmpty else { return }
         syncDebounceTask?.cancel()
         let nanos = UInt64(max(0.0, delay) * 1_000_000_000.0)
         syncDebounceTask = Task { [weak self] in
@@ -98,6 +99,7 @@ extension AppModel {
     // MARK: - Main sync (merge-first v2)
 
     func syncNow(manual: Bool) async {
+        guard !isDemo else { return }
         guard authState == .loggedIn, !accountKey.isEmpty else {
             if manual { showToast("请先登录天翼云盘", isError: true) }
             return

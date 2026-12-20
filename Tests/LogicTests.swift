@@ -52,7 +52,8 @@ final class NameLogicTests: XCTestCase {
         ]
         let plan = LibraryOrganizer.buildPlan(songs: songs, favoriteIds: [], organize: true,
                                                mergeSameName: false, sortMode: 0)
-        XCTAssertEqual(plan.local.map { $0.id }, ["b", "c", "d", "e"])
+        // 同名组内按体积从大到小（组内相邻）；20MB 的 flac 与 5MB 的两个 mp3 分属不同簇。
+        XCTAssertEqual(plan.local.map { $0.id }, ["c", "b", "d", "e"])
         XCTAssertEqual(plan.favorites.count, 0)
     }
 
@@ -84,7 +85,8 @@ final class NameLogicTests: XCTestCase {
 
         plan = LibraryOrganizer.buildPlan(songs: songs, favoriteIds: ["a"], organize: true,
                                            mergeSameName: false, sortMode: 0)
-        XCTAssertEqual(plan.local.map { $0.id }, ["a", "c", "d"])
+        // 合并关闭：20MB 是另一簇，仍是自己的代表；5MB 这一簇里收藏版本 a 胜出。
+        XCTAssertEqual(plan.local.map { $0.id }, ["c", "a", "d"])
         XCTAssertEqual(plan.favorites.map { $0.id }, ["a"])
     }
 
@@ -102,12 +104,14 @@ final class NameLogicTests: XCTestCase {
 
     func testSortModes() {
         let songs = [
-            song("a", "B - 歌.mp3", 5.0),
-            song("b", "A - 歌.mp3", 7.0),
-            song("c", "C - 歌.mp3", 3.0)
+            song("a", "C歌手 - B歌.mp3", 5.0),
+            song("b", "A歌手 - A歌.mp3", 7.0),
+            song("c", "B歌手 - C歌.mp3", 3.0)
         ]
         let title = LibraryOrganizer.sortSongs(songs, mode: 1, organize: true)
         XCTAssertEqual(title.map { $0.id }, ["b", "a", "c"])
+        let artist = LibraryOrganizer.sortSongs(songs, mode: 2, organize: true)
+        XCTAssertEqual(artist.map { $0.id }, ["b", "c", "a"])
         let size = LibraryOrganizer.sortSongs(songs, mode: 3, organize: true)
         XCTAssertEqual(size.map { $0.id }, ["c", "a", "b"])
     }
@@ -211,7 +215,8 @@ final class SyncLogicTests: XCTestCase {
         let r = SyncLogic.merge(local: local, remote: remote, hasRemote: true, legacy: false)
         XCTAssertTrue(r.needsUpload)
         XCTAssertEqual(r.lyrics.count, 1)
-        XCTAssertTrue(r.lyricsChanged)
+        // 只有本地有歌词：本机状态无需变化（lyricsChanged=false），但需要补传云端（needsUpload=true）。
+        XCTAssertFalse(r.lyricsChanged)
     }
 
     func testNoChangeDoesNotUpload() {
@@ -272,7 +277,7 @@ final class SyncLogicTests: XCTestCase {
         XCTAssertTrue(r.deletedChanged)
         XCTAssertFalse(r.needsUpload)
 
-        let local2 = SyncLocalState(deleted: [DeletedEvent(songId: "A", name: "a.mp3", size: 100, restoredAt: 3000)])
+        let local2 = SyncLocalState(deleted: [DeletedEvent(songId: "A", name: "a.mp3", size: 100, deletedAt: 3000)])
         let r2 = SyncLogic.merge(local: local2, remote: remote, hasRemote: true, legacy: false)
         XCTAssertTrue(r2.deleted.first!.isDeleted)
         XCTAssertTrue(r2.needsUpload)

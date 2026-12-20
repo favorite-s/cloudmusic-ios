@@ -8,8 +8,8 @@ struct Song: Identifiable, Codable, Hashable {
     var name: String
     var size: Int64
     /// 联网纠正后的歌手/歌名（可选，为空时按文件名拆分）。
-    var artist: String?
-    var title: String?
+    var artist: String? = nil
+    var title: String? = nil
 
     var fileExtension: String { (name as NSString).pathExtension.lowercased() }
 }

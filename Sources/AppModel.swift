@@ -115,6 +115,7 @@ final class AppModel: ObservableObject {
 
     // MARK: Internal runtime state
     var didBootstrap = false
+    var isDemo = false
     var restoredAccountKey = ""
     var toastTask: Task<Void, Never>?
     var scanTask: Task<Void, Never>?
@@ -202,6 +203,10 @@ final class AppModel: ObservableObject {
     func bootstrap() async {
         guard !didBootstrap else { return }
         didBootstrap = true
+        if DemoSupport.isDemo {
+            enterDemoMode()
+            return
+        }
         setupSystemObservers()
         startPeriodicSyncTimer()
 

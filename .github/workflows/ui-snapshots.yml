@@ -1,0 +1,87 @@
+name: UI snapshots (simulator)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  snapshots:
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build for simulator
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project CloudMusic.xcodeproj \
+            -scheme CloudMusic \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee /tmp/sim-build.log
+
+      - name: Boot simulator & install
+        run: |
+          set -e
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; ds=[x for v in d.values() for x in v if x.get("isAvailable") and "iPhone" in x["name"]]; ds.sort(key=lambda x: x["name"]); print(ds[0]["udid"])')
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          echo "Chosen simulator: $UDID"
+          xcrun simctl boot "$UDID" || true
+          open -a Simulator || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build-sim/Build/Products/Debug-iphonesimulator/CloudMusic.app
+
+      - name: Take screenshots
+        run: |
+          set -e
+          mkdir -p screenshots
+          APP=com.yunpanyinyue.cloudmusic
+          shot() {
+            name="$1"; shift
+            xcrun simctl terminate "$SIM_UDID" "$APP" 2>/dev/null || true
+            sleep 1
+            xcrun simctl launch "$SIM_UDID" "$APP" "$@" >/dev/null
+            sleep 5
+            xcrun simctl io "$SIM_UDID" screenshot "screenshots/${name}.png"
+            echo "shot ${name}"
+          }
+          shot 01-main -uiDemo -uiScreen main
+          shot 02-favorites -uiDemo -uiScreen favorites
+          shot 03-player -uiDemo -uiScreen player
+          shot 04-lyrics -uiDemo -uiScreen lyrics
+          shot 05-settings -uiDemo -uiScreen settings
+          shot 06-settings-light -uiDemo -uiScreen settings -uiTheme light
+          shot 07-drawer -uiDemo -uiScreen drawer
+          shot 08-light-player -uiDemo -uiScreen lightplayer
+          shot 09-support -uiDemo -uiScreen support
+          shot 10-downloaded -uiDemo -uiScreen downloaded
+          shot 11-deleted -uiDemo -uiScreen deleted
+          shot 12-search -uiDemo -uiScreen search
+          ls -lh screenshots
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: CloudMusic-ui-screenshots
+          path: screenshots
+          if-no-files-found: error
+
+      - name: Upload simulator build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CloudMusic-ui-snapshot-logs
+          path: /tmp/sim-build.log
+          if-no-files-found: ignore
