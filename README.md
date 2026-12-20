@@ -1,4 +1,4 @@
-# 云盘音乐 · iOS 2.3.1
+# 云盘音乐 · iOS 2.3.2
 
 天翼云盘私人音乐播放器（iPhone / iOS 16+）。以 **手机版 9.17.0** 和 **电脑版 1.0.0** 的界面、功能、设置与同步标准为参考，重新写的原生 SwiftUI 版本；在 Windows 上通过 GitHub Actions 的 macOS 构建机产出**未签名 IPA**，用你自己的证书签名安装即可。
 
@@ -29,9 +29,15 @@
 
 > **2.0.2 修复重点**：iOS 10+ 的 ATS 规则里，只要 `NSAllowsArbitraryLoadsInWebContent` 等细分键存在，`NSAllowsArbitraryLoads` 就会被忽略 → `URLSession` 下载云盘同步名单里的 `http://` 直链时报 `The resource could not be loaded because the App Transport Security policy requires the use of a secure connection.`。2.0.2 去掉 `NSAllowsArbitraryLoadsInWebContent`，只保留 `NSAllowsArbitraryLoads: true`（登录页是 HTTPS，WKWebView 仍正常）。
 
+> **2.3.2 更新重点（对齐 Android ViewPager2 / 设置打开流畅 / 最终免费声明）**：
+> - **主页分页**：`云盘音乐 / 我喜欢的` 改为预建双页 + 原生 `TabView(.page)` 跟手滑动（不重建、不 buildPlan、无滑完 spring 大列表动画）；`setLibraryTab` 只换 visible 引用；搜索/收藏/删除/定位/播放队列按本页列表；不再自定义横向 DragGesture（与 Android ViewPager2 + offscreenPageLimit 1 同思路）。
+> - **打开设置**：去掉全局 drawer 隐式动画（抽屉点设置即关即切）；设置页不挂 PlayerBar（无 60fps 扫光/碟片）；进度发布列表 0.75s、设置 1.0s、播放页 0.25s；保留后台缓存统计 / LazyVStack / B 后台轻量刷新。
+> - **最终免费声明**：「免费工具 · 无广告 / 无会员 · 不接受商业合作」；App 源码与 2.3.2 IPA 全包扫描旧词 0 命中。
+> - 2.3.0 LX 源 + B、2.3.1 的防误触/设置右滑/搜索并行/去提示词/撤旧入口全部保留；测试构建 #50613165600（38/38）；快照 #50613170724（27 屏）。详见 `docs/VERIFICATION-2.3.2.md`。
+
 > **2.3.1 更新重点（测试分支 `lx-sources`，未发布；PC 为同步基准）**：
 > - **2.3.0 新增**：LX Music 自定义音源（17 个 `lx-*` 一次性导入用户配置，默认不内置；设置「在线音乐源」卡片 + 在线搜索/试听 sheet；17/17 连接、搜索「晴天」27 条、320k m4a 试听）；B 轻量刷新 `/云盘音乐`（按 fileId 合并，只增改不删，新增>0 提示）；上传云盘 / A 整理文件夹 iOS 未做。
-> - **2.3.1 修复**：主页左右滑不再误触播放（TapGesture + 横向滑动屏蔽窗口）；设置及最近播放/本地/已下载/已删除左缘右滑返回；B 轻量刷新移后台（nonisolated URLSession + 解码）、缓存 folderId、仅首页且 10s 节流；列表 progress 发布 0.5→0.75s；LX 搜索 provider 并行（App 内 9.6s→2.2s）+ 90s 缓存 + 保留上次结果；搜索页去掉大段提示词（只搜索框 / 聚合结果）；**撤掉捐赠/打赏入口与收款码**（删 SupportOverlay/SupportQR/设置与抽屉打赏入口；关于改「免费工具 · 无广告 / 无会员 · 不接受商业合作」）。
+> - **2.3.1 修复**：主页左右滑不再误触播放（TapGesture + 横向滑动屏蔽窗口）；设置及最近播放/本地/已下载/已删除左缘右滑返回；B 轻量刷新移后台（nonisolated URLSession + 解码）、缓存 folderId、仅首页且 10s 节流；列表 progress 发布 0.5→0.75s；LX 搜索 provider 并行（App 内 9.6s→2.2s）+ 90s 缓存 + 保留上次结果；搜索页去掉大段提示词（只搜索框 / 聚合结果）；**撤掉旧支持入口与二维码**（删旧弹窗/二维码/设置与抽屉入口；关于改「免费工具 · 无广告 / 无会员 · 不接受商业合作」）。
 > - 测试构建 #50611196418（38/38 单测）；快照 #50611201822（27 屏）。详见 `docs/VERIFICATION-2.3.1.md`。
 
 > **2.2.4 更新重点（同步对拍收尾，以 PC 为同步基准）**：

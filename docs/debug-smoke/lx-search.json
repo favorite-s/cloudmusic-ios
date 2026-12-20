@@ -1,12 +1,12 @@
 {
   "count" : 27,
   "errors" : [
+    "飞长道 · 网易云音乐：响应解析失败",
     "飞长道 · 咪咕音乐：未找到相关歌曲",
     "欢音 · 咪咕音乐：没找到",
-    "素音 · 咪咕音乐：未找到相关歌曲",
-    "飞长道 · 网易云音乐：响应解析失败"
+    "素音 · 咪咕音乐：未找到相关歌曲"
   ],
-  "ms" : 2186,
+  "ms" : 2199,
   "ok" : true,
   "query" : "晴天",
   "sample" : [
@@ -83,9 +83,9 @@
       "sourceLabel" : "飞长道"
     },
     {
-      "artist" : "张俊采",
-      "key" : "lx:lx-feichangdao:qs:7681906039042033705",
-      "name" : "晴天(致敬杰伦)",
+      "artist" : "J.sheoy",
+      "key" : "lx:lx-feichangdao:qs:7485660908549720080",
+      "name" : "晴天",
       "platform" : "qs",
       "quality" : "汽水音乐 · 最高 128k",
       "sourceLabel" : "飞长道"
@@ -99,9 +99,9 @@
       "sourceLabel" : "飞长道"
     },
     {
-      "artist" : "J.sheoy",
-      "key" : "lx:lx-feichangdao:qs:7485660908549720080",
-      "name" : "晴天",
+      "artist" : "张俊采",
+      "key" : "lx:lx-feichangdao:qs:7681906039042033705",
+      "name" : "晴天(致敬杰伦)",
       "platform" : "qs",
       "quality" : "汽水音乐 · 最高 128k",
       "sourceLabel" : "飞长道"
