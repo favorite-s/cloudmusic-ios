@@ -204,7 +204,7 @@ final class NameLogicTests: XCTestCase {
             titleKeyByRepId: ["same": "同名"]
         )
         XCTAssertEqual(ordered.map { $0.name }, ["同名 B.mp3", "同名 B.mp3", "同名 A.mp3"])
-        XCTAssertEqual(ordered.map { $0.size }, [6 * 1024 * 1024, 5 * 1024 * 1024, 5 * 1024 * 1024])
+        XCTAssertEqual(ordered.map { $0.size }, [6_291_456, 5_242_880, 5_242_880])
     }
 }
 
