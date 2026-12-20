@@ -402,6 +402,7 @@ final class DebugServer: ObservableObject {
         switch page {
         case .library: return "library"
         case .recent: return "recent"
+        case .localMusic: return "localMusic"
         case .downloaded: return "downloaded"
         case .deleted: return "deleted"
         case .settings: return "settings"
@@ -501,7 +502,12 @@ final class DebugServer: ObservableObject {
             "deleted": m.currentDeletedCount,
             "recent": m.recent.count,
             "downloadsDone": m.doneDownloadCount,
-            "downloadsActive": m.activeDownloadCount
+            "downloadsActive": m.activeDownloadCount,
+            "localOnlyMode": m.isLocalOnlyMode,
+            "deviceLyricsChosen": m.deviceLyrics.chosen.count,
+            "deviceLyricsAuto": m.deviceLyrics.auto.count,
+            "deviceLyricsOffsets": m.deviceLyrics.offsets.count,
+            "hasDeviceMedia": m.hasDeviceMedia
         ]
         return [
             "app": "云盘音乐",

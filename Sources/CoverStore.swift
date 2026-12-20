@@ -47,6 +47,11 @@ final class CoverStore {
         AppPaths.coverDir(accountKey).appendingPathComponent(AppPaths.safeFileStem(song.id) + ".img")
     }
 
+    /// 设备级封面副本：已下载 / 本地导入的歌曲换号、退出后仍可显示。
+    private func localDiskFile(_ song: Song) -> URL {
+        AppPaths.localCoversDir.appendingPathComponent(AppPaths.safeFileStem(song.id) + ".img")
+    }
+
     private func missFile(_ song: Song) -> URL {
         AppPaths.coverDir(accountKey).appendingPathComponent(AppPaths.safeFileStem(song.id) + ".miss")
     }
@@ -66,17 +71,25 @@ final class CoverStore {
 
     func cached(_ song: Song) -> UIImage? {
         if let img = memory.object(forKey: memoryKey(song)) { return img }
-        guard !accountKey.isEmpty else { return nil }
-        let file = diskFile(song)
-        guard let data = try? Data(contentsOf: file), let img = UIImage(data: data) else { return nil }
-        memory.setObject(img, forKey: memoryKey(song))
-        return img
+        if !accountKey.isEmpty {
+            let file = diskFile(song)
+            if let data = try? Data(contentsOf: file), let img = UIImage(data: data) {
+                memory.setObject(img, forKey: memoryKey(song))
+                return img
+            }
+        }
+        // 设备级副本（下载 / 本地导入 / 换号 / 退出后仍可显示）
+        if let data = try? Data(contentsOf: localDiskFile(song)), let img = UIImage(data: data) {
+            memory.setObject(img, forKey: memoryKey(song))
+            return img
+        }
+        return nil
     }
 
     /// 本地缓存 → 命中即回；否则联网找封面（同 id 并发去重）。
     func load(_ song: Song) async -> UIImage? {
         if let img = cached(song) { return img }
-        if hasFreshMiss(song) { return nil }
+        if !accountKey.isEmpty && hasFreshMiss(song) { return nil }
         let key = "\(accountKey)|\(song.id)"
         if let existing = inflight[key] { return await existing.value }
         let task = Task<UIImage?, Never> { @MainActor [weak self] in
@@ -102,10 +115,13 @@ final class CoverStore {
     }
 
     private func store(data: Data, image: UIImage, song: Song) {
-        guard !accountKey.isEmpty else { return }
-        try? AppPaths.fm.createDirectory(at: AppPaths.coverDir(accountKey), withIntermediateDirectories: true)
-        try? data.write(to: diskFile(song), options: .atomic)
-        try? AppPaths.fm.removeItem(at: missFile(song))
+        try? AppPaths.fm.createDirectory(at: AppPaths.localCoversDir, withIntermediateDirectories: true)
+        try? data.write(to: localDiskFile(song), options: .atomic)
+        if !accountKey.isEmpty {
+            try? AppPaths.fm.createDirectory(at: AppPaths.coverDir(accountKey), withIntermediateDirectories: true)
+            try? data.write(to: diskFile(song), options: .atomic)
+            try? AppPaths.fm.removeItem(at: missFile(song))
+        }
         misses.remove(song.id)
         memory.setObject(image, forKey: memoryKey(song))
     }

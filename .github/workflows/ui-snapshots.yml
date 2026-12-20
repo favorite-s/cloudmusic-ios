@@ -80,8 +80,10 @@ jobs:
           shot 20-settings-debug -uiDemo -uiScreen settings -uiSettingsAnchor debug -uiDebugServer
           # 这一屏会留在前台供后面的在线调试 HTTP 烟测使用，所以加 -uiDebugServer 启动服务。
           shot 21-main-playing -uiDemo -uiScreen mainplaying -uiDebugServer
+          # 2.2.0：本地音乐 = 下载歌曲 + 歌词（设备级）；这一屏留在前台做烟测。
+          shot 22-local-music -uiDemo -uiScreen localmusic -uiDebugServer
 
-          # 在线调试验证：App 还停在 20-settings-debug，从 runner 通过 127.0.0.1:8899 访问 App 内 HTTP 服务。
+          # 在线调试验证：App 还停在 22-local-music，从 runner 通过 127.0.0.1:8899 访问 App 内 HTTP 服务。
           echo "--- online debug HTTP smoke test ---"
           mkdir -p screenshots/debug
           READY=0
@@ -111,7 +113,7 @@ jobs:
           print('after play:', st2['playback']['current'], 'isPlaying=', st2['playback']['isPlaying'])
           png = (base / 'remote-screenshot.png').read_bytes()
           print('remote screenshot bytes:', len(png), 'png=', png[:1] == bytes([137]) and png[1:4] == b'PNG')
-          assert st['app'] == '云盘音乐' and st['version'] == '2.1.0' and st['debugServer']['isRunning']
+          assert st['app'] == '云盘音乐' and st['version'] == '2.2.0' and st['debugServer']['isRunning']
           assert songs['count'] > 0 and songs['songs'][0]['id'] == 'demo-01'
           assert play.get('ok') is True and st2['playback']['current'] is not None
           assert (base / 'remote-screenshot.png').stat().st_size > 10000
@@ -125,6 +127,8 @@ jobs:
           sleep 16
           xcrun simctl io "$SIM_UDID" screenshot "screenshots/13-login.png"
           echo "shot 13-login done"
+          # 2.2.0：退出/未登录时，欢迎页应出现「本地音乐 / 已下载（本机）」入口。
+          shot 23-welcome-local -uiDemo -uiScreen welcomelocal
           ls -lh screenshots
           echo "--- diag.log (login state) ---"
           DATA=$(xcrun simctl get_app_container "$SIM_UDID" "$APP" data || true)

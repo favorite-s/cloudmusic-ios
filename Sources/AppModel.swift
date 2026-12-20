@@ -11,10 +11,11 @@ enum AuthState {
 }
 
 enum AppPage: Equatable {
-    case library
-    case recent
-    case downloaded
-    case deleted
+    case library          // 云盘音乐（账号云盘扫描曲库）
+    case recent           // 最近播放（设备级）
+    case localMusic       // 本地音乐（本机导入音频，设备级）
+    case downloaded       // 已下载（云盘手动下载，设备级）
+    case deleted          // 已删除（账号级）
     case settings
 }
 
@@ -32,8 +33,8 @@ struct ExportedFile: Identifiable {
 final class AppModel: ObservableObject {
     static let shared = AppModel()
 
-    static let appVersion = "2.1.0"
-    static let appBuild = "30"
+    static let appVersion = "2.2.0"
+    static let appBuild = "40"
 
     // MARK: Auth
     @Published var authState: AuthState = .checking
@@ -61,6 +62,10 @@ final class AppModel: ObservableObject {
     @Published var isShowingLyricSearch = false
     @Published var lyricSearchSong: Song?
     @Published var exportedFile: ExportedFile?
+
+    // 设备级资料（不跟账号走；退出/换号仍保留）
+    @Published var deviceLyrics = DeviceLyricsState()
+    @Published var isLocalOnlyMode = false
 
     // MARK: Library
     @Published var songs: [Song] = []
@@ -165,8 +170,9 @@ final class AppModel: ObservableObject {
         }
         DiagLog.enabled = settings.diagEnabled
 
-        if let list = StoreIO.load([Song].self, from: AppPaths.library) { songs = list }
+        // 云盘曲库现在按账号存（accounts/<key>/library.json），在 applyAccountIdentity 里加载。
         if let list = StoreIO.load([RecentItem].self, from: AppPaths.recent) { recent = list }
+        if let dl = StoreIO.load(DeviceLyricsState.self, from: AppPaths.localLyrics) { deviceLyrics = dl }
         if let list = StoreIO.load([DownloadRecord].self, from: AppPaths.downloads) {
             downloads = list.map { rec in
                 var r = rec
@@ -266,6 +272,10 @@ final class AppModel: ObservableObject {
         if persistedSync.owner != key {
             persistedSync = SyncPersistedState(owner: key)
         }
+        // 云盘曲库跟账号走：accounts/<key>/library.json；旧版全局 library 首次迁移给当前账号。
+        AppPaths.migrateLegacyLibraryIfNeeded(key)
+        songs = StoreIO.load([Song].self, from: AppPaths.libraryFile(key)) ?? []
+        migrateAllDownloadedLyricsToDeviceIfNeeded()
         authState = .loggedIn
         authNotice = ""
         rebuildDisplay()
@@ -345,7 +355,7 @@ final class AppModel: ObservableObject {
         favoriteSongIds = []
         isScanning = false
         scanTask?.cancel()
-        try? AppPaths.fm.removeItem(at: AppPaths.library)
+        // 云盘曲库文件保留在 accounts/<key>/library.json（跟账号走，重新登录同账号可复用）；只清内存。
         try? AppPaths.fm.removeItem(at: AppPaths.playback)
         playbackSnapshot = PlaybackSnapshot()
         restoredAccountKey = ""
@@ -353,6 +363,7 @@ final class AppModel: ObservableObject {
         accountLabel = ""
         authState = .loggedOut
         authNotice = ""
+        isLocalOnlyMode = false
         page = .library
         libraryTab = .local
         searchText = ""
@@ -609,31 +620,19 @@ final class AppModel: ObservableObject {
                 subtitle = s
             }
         case .recent:
-            var activeMap: [String: Song] = [:]
-            for s in activeSongs where activeMap[s.id] == nil { activeMap[s.id] = s }
-            var out: [Song] = []
-            var seenRep = Set<String>()
-            for item in recent {
-                guard let song = activeMap[item.songId]
-                    ?? activeSongs.first(where: { $0.name == item.name && $0.size == item.size }) else { continue }
-                let repId = plan.localRepByRawId[song.id] ?? song.id
-                if seenRep.insert(repId).inserted {
-                    out.append(activeSongs.first(where: { $0.id == repId }) ?? song)
-                }
-            }
+            // 设备级最近播放：解析当前云盘库 → 已下载 → 本地导入；解析不到的过滤。
+            let out = recentDisplaySongs(activeSongs: activeSongs)
             base = out
             subtitle = "最近播放 \(out.count) 首 · 最多保留 200 首"
+        case .localMusic:
+            // 本地音乐 = 下载歌曲 + 歌词（设备级，不跟账号）；「已下载」= 下载管理 / 文件。
+            let done = downloadedDoneSongs()
+            base = done
+            subtitle = "本地音乐 \(done.count) 首 · 设备本机 · 下载的歌曲与歌词"
         case .downloaded:
-            var out: [Song] = []
+            // 云盘手动下载（设备级）：不依赖当前账号云盘库；记录在、文件在就能看/播。
             let done = downloads.filter { $0.state == .done }.sorted { $0.updatedAt > $1.updatedAt }
-            for rec in done {
-                if let s = activeSongs.first(where: { $0.id == rec.songId }) {
-                    out.append(s)
-                } else {
-                    out.append(Song(id: rec.songId, name: rec.name, size: rec.size))
-                }
-            }
-            base = out
+            base = done.map { downloadedSong(for: $0) }
             let total = done.reduce(Int64(0)) { $0 + $1.size }
             subtitle = "已下载 \(done.count) 首 · \(Format.size(total))"
             if activeDownloadCount > 0 { subtitle += " · \(activeDownloadCount) 个下载中" }
@@ -688,7 +687,7 @@ final class AppModel: ObservableObject {
             } else if visibleSongs.contains(where: { $0.id == cur.id }) {
                 target = cur.id
             }
-        case .downloaded:
+        case .downloaded, .localMusic:
             if visibleSongs.contains(where: { $0.id == cur.id }) { target = cur.id }
         case .deleted, .settings:
             target = nil

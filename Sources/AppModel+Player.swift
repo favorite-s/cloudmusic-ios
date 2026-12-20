@@ -228,7 +228,7 @@ extension AppModel {
         pendingResumePosition = nil
         playbackSaveCounter = 0
 
-        lyricOffsetMs = lyricOffsets[song.id]?.offset ?? 0
+        lyricOffsetMs = offset(for: song)
         currentCover = CoverStore.shared.cached(song)
         currentCoverTint = currentCover?.dominantTint ?? Color(hex: 0x2B5BFF)
         recordRecent(song)
@@ -551,9 +551,17 @@ extension AppModel {
         let snap = playbackSnapshot
         guard snap.songId != nil || snap.songName != nil else { return }
         var found: Song?
-        if let id = snap.songId, let hit = songs.first(where: { $0.id == id }) { found = hit }
-        if found == nil, let name = snap.songName { found = songs.first(where: { $0.name == name }) }
-        guard let song = found, !isDeleted(song) else { return }
+        if let id = snap.songId {
+            if let hit = songs.first(where: { $0.id == id }) { found = hit }
+            else if let hit = downloadedDoneSongs().first(where: { $0.id == id }) { found = hit }
+        }
+        if found == nil, let name = snap.songName {
+            found = songs.first(where: { $0.name == name })
+                ?? downloadedDoneSongs().first(where: { $0.name == name })
+        }
+        guard let song = found else { return }
+        // 只有仍属于当前云盘库的歌曲才检查「已删除」；下载 / 本地导入仍可恢复 / 播放。
+        if songs.contains(where: { $0.id == song.id }), isDeleted(song) { return }
 
         currentSong = song
         progress = max(0, snap.position)
@@ -564,12 +572,16 @@ extension AppModel {
         playbackError = nil
         lyrics = []
         currentLine = -1
-        lyricOffsetMs = lyricOffsets[song.id]?.offset ?? 0
+        lyricOffsetMs = offset(for: song)
         playMode = PlayMode(rawValue: snap.mode) ?? .order
 
         if plan.local.contains(where: { $0.id == song.id }) {
             queue = plan.local
             queueIndex = plan.local.firstIndex(where: { $0.id == song.id }) ?? 0
+        } else if downloads.contains(where: { $0.songId == song.id && $0.state == .done }) {
+            let done = downloadedDoneSongs()
+            queue = done
+            queueIndex = done.firstIndex(where: { $0.id == song.id }) ?? 0
         } else {
             queue = [song]
             queueIndex = 0

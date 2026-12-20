@@ -27,6 +27,7 @@ extension AppModel {
         scanMessage = "正在读取云盘目录…"
         scanGeneration &+= 1
         let gen = scanGeneration
+        let keyAtStart = accountKey
         // 边扫边出：先清空列表，每读完一个文件夹就刷新；失败时恢复这一份旧曲库。
         scanBackupSongs = songs
         songs = []
@@ -129,7 +130,8 @@ extension AppModel {
         isScanning = false
         scanFailed = false
         scanMessage = "扫描完成，共 \(ordered.count) 首"
-        StoreIO.save(songs, to: AppPaths.library)
+        // 云盘曲库按账号保存；退出后保留在 accounts/<key>/，换号互不可见。
+        StoreIO.save(songs, to: AppPaths.libraryFile(keyAtStart))
         let seconds = String(format: "%.1f", Date().timeIntervalSince(started))
         DiagLog.log("scan", "done songs=\(ordered.count) pages=\(pages) folders=\(folders) took=\(seconds)s")
 

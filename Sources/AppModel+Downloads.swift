@@ -151,9 +151,18 @@ extension AppModel {
         downloads[idx].updatedAt = nowMillis()
         StoreIO.save(downloads, to: AppPaths.downloads)
         refreshCacheStats()
-        let name = displayTitle(Song(id: downloads[idx].songId, name: downloads[idx].name, size: downloads[idx].size))
+        if page == .localMusic || page == .downloaded { rebuildDisplay() }
+        let rec = downloads[idx]
+        let song = songs.first(where: { $0.id == rec.songId })
+            ?? Song(id: rec.songId, name: rec.name, size: rec.size)
+        let name = displayTitle(song)
         showToast("下载完成：\(name)")
-        DiagLog.log("download", "done \(downloads[idx].name)")
+        DiagLog.log("download", "done \(rec.name) file=\(rec.fileName ?? "-")")
+        // 下载歌曲配歌词：设备级歌词层（换号 / 退出仍保留）；同时后台准备封面设备副本。
+        prepareDeviceLyricsAfterDownload(song: song)
+        Task { @MainActor in
+            _ = await CoverStore.shared.load(song)
+        }
     }
 
     func pauseDownload(songId: String) {
@@ -202,6 +211,7 @@ extension AppModel {
             StoreIO.save(downloads, to: AppPaths.downloads)
         }
         refreshCacheStats()
+        if page == .localMusic || page == .downloaded { rebuildDisplay() }
     }
 
     func pauseAllDownloadersForLogout() {

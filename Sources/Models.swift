@@ -207,6 +207,25 @@ struct OffsetRecord: Codable, Hashable {
     var updatedAt: Int64
 }
 
+/// 设备级歌词层（已下载的云盘歌曲 / 本机导入音频）：
+/// chosen 优先，其次 auto；offset 归零 / 调整也在这里。不跟账号走，退出换号仍在。
+struct DeviceLyricsState: Codable {
+    var chosen: [String: LyricRecord] = [:]
+    var auto: [String: LyricRecord] = [:]
+    var offsets: [String: OffsetRecord] = [:]
+
+    enum CodingKeys: String, CodingKey { case chosen, auto, offsets }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        chosen = (try? c.decode([String: LyricRecord].self, forKey: .chosen)) ?? [:]
+        auto = (try? c.decode([String: LyricRecord].self, forKey: .auto)) ?? [:]
+        offsets = (try? c.decode([String: OffsetRecord].self, forKey: .offsets)) ?? [:]
+    }
+}
+
 // MARK: - Local device state
 
 struct RecentItem: Codable, Hashable, Identifiable {

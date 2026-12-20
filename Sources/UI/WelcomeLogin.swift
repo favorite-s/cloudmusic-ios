@@ -87,6 +87,32 @@ struct WelcomeView: View {
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.97))
 
+                if model.hasDeviceMedia {
+                    Button {
+                        Haptic.tap()
+                        model.enterLocalOnlyMode()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.down.circle")
+                                .font(.system(size: 16, weight: .semibold))
+                            Text("本地音乐 / 已下载（本机 \(model.doneDownloadCount) 首）")
+                                .font(.system(size: 15, weight: .semibold))
+                        }
+                        .foregroundStyle(C.text)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 48)
+                        .background(C.surface.opacity(0.92), in: Capsule(style: .continuous))
+                        .overlay(Capsule(style: .continuous).stroke(C.border.opacity(0.85), lineWidth: 0.8))
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.97))
+                    .padding(.top, 10)
+                    Text("不用登录；退出 / 换号后，下载的歌曲和本机歌词仍可看可播。")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(C.dim)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 8)
+                }
+
                 Text("登录成功会自动进入曲库；登录态只保存在本机，不读取与音乐无关的文件。")
                     .font(.system(size: 11.5))
                     .foregroundStyle(C.dim)

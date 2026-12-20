@@ -20,7 +20,11 @@ struct RootView: View {
             case .checking:
                 LaunchView()
             case .loggedOut:
-                WelcomeView()
+                if model.isLocalOnlyMode {
+                    LocalOnlyRoot()
+                } else {
+                    WelcomeView()
+                }
             case .loggedIn:
                 LoggedInRoot()
             }

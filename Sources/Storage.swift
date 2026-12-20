@@ -19,11 +19,16 @@ enum AppPaths {
     static let downloadPartsDir = root.appendingPathComponent("download_parts", isDirectory: true)
     static let downloadsDir = documents.appendingPathComponent("云盘音乐下载", isDirectory: true)
     static let diagnosticsDir = documents.appendingPathComponent("云盘音乐日志", isDirectory: true)
+    /// 设备级封面副本（下载 / 本地音乐用，换号 / 退出后仍可显示）。
+    static let localCoversDir = root.appendingPathComponent("local_covers", isDirectory: true)
 
     static let settings = root.appendingPathComponent("settings.json")
+    /// 旧版全局曲库（会迁移给当前账号，见 AppPaths.migrateLegacyLibrary）。
+    static let library = root.appendingPathComponent("library.json")
+    /// 设备级歌词层（已下载 / 本地导入：chosen + auto + offset；不跟账号走）。
+    static let localLyrics = root.appendingPathComponent("local_lyrics.json")
     static let session = root.appendingPathComponent("session.json")
     static let account = root.appendingPathComponent("account.json")
-    static let library = root.appendingPathComponent("library.json")
     static let favorites = root.appendingPathComponent("favorites.json")
     static let deleted = root.appendingPathComponent("deleted.json")
     static let sync = root.appendingPathComponent("sync_state.json")
@@ -34,8 +39,27 @@ enum AppPaths {
     static let logRotated = logsDir.appendingPathComponent("diag.1.log")
 
     static func ensureDirectories() {
-        for dir in [root, logsDir, accountsDir, downloadPartsDir, downloadsDir, diagnosticsDir] {
+        for dir in [root, logsDir, accountsDir, downloadPartsDir, downloadsDir, diagnosticsDir,
+                    localCoversDir] {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+    }
+
+    /// 云盘曲库按账号保存（`accounts/<key>/library.json`）；退出后保留，换号互不影响。
+    static func libraryFile(_ key: String) -> URL {
+        accountDir(key).appendingPathComponent("library.json")
+    }
+
+    /// 把旧版全局 library.json 迁移给当前账号（仅当该账号还没有自己的库时）；迁移后不再保留旧文件。
+    static func migrateLegacyLibraryIfNeeded(_ key: String) {
+        guard !key.isEmpty else { return }
+        let dest = libraryFile(key)
+        guard !fm.fileExists(atPath: dest.path), fm.fileExists(atPath: library.path) else { return }
+        do {
+            try fm.createDirectory(at: accountDir(key), withIntermediateDirectories: true)
+            try fm.moveItem(at: library, to: dest)
+        } catch {
+            // 迁移失败不致命：下次激活 / 扫描再试。
         }
     }
 

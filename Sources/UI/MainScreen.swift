@@ -42,6 +42,38 @@ struct LoggedInRoot: View {
     }
 }
 
+/// 退出登录 / 换号后，不登录也能听本机下载：欢迎页「本地音乐 / 已下载」进入这里。
+/// 只有设备级内容：本地音乐（下载歌曲 + 歌词）与已下载（下载管理 / 文件）。
+struct LocalOnlyRoot: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        ZStack {
+            AppBackground()
+            VStack(spacing: 0) {
+                LibraryPage()
+                if model.currentSong != nil {
+                    PlayerBar()
+                        .padding(.horizontal, 12)
+                        .padding(.top, 2)
+                        .padding(.bottom, 2)
+                }
+            }
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+
+            if model.isPlayerPresented {
+                NowPlayingView()
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 1.025, anchor: .center)),
+                        removal: .opacity
+                    ))
+                    .zIndex(6)
+            }
+        }
+        .animation(.spring(response: 0.42, dampingFraction: 0.88), value: model.isPlayerPresented)
+    }
+}
+
 // MARK: - Library page
 
 struct LibraryPage: View {
@@ -54,6 +86,11 @@ struct LibraryPage: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if model.isLocalOnlyMode {
+                guestTabs
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+            }
             if model.page != .settings {
                 searchBar
                     .padding(.horizontal, 16)
@@ -89,6 +126,7 @@ struct LibraryPage: View {
         switch model.page {
         case .library: return "云盘音乐"
         case .recent: return "最近播放"
+        case .localMusic: return "本地音乐"
         case .downloaded: return "已下载"
         case .deleted: return "已删除"
         case .settings: return "设置"
@@ -105,7 +143,11 @@ struct LibraryPage: View {
             } else {
                 CircleIconButton(systemName: "chevron.left", size: 42, iconSize: 16) {
                     Haptic.tap()
-                    model.selectPage(.library, tab: model.libraryTab)
+                    if model.isLocalOnlyMode {
+                        model.exitLocalOnlyMode()
+                    } else {
+                        model.selectPage(.library, tab: model.libraryTab)
+                    }
                 }
             }
             Text(pageTitle)
@@ -120,13 +162,30 @@ struct LibraryPage: View {
                     showSort = true
                 }
                 scanButton
+            } else if model.page == .localMusic {
+                CircleIconButton(systemName: "arrow.up.arrow.down", size: 40, iconSize: 15) {
+                    Haptic.tap()
+                    showSort = true
+                }
+                Button {
+                    Haptic.tap()
+                    model.selectPage(.downloaded)
+                } label: {
+                    Text("下载管理")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(C.accent)
+                        .padding(.horizontal, 11)
+                        .frame(height: 36)
+                        .background(C.accent.opacity(0.13), in: Capsule(style: .continuous))
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.95))
             }
         }
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 2)
         .confirmationDialog("排序方式", isPresented: $showSort, titleVisibility: .visible) {
-            Button("默认（扫描顺序）") { model.setSortMode(0) }
+            Button(model.page == .localMusic ? "默认（下载顺序）" : "默认（扫描顺序）") { model.setSortMode(0) }
             Button("按歌名") { model.setSortMode(1) }
             Button("按歌手") { model.setSortMode(2) }
             Button("按文件大小") { model.setSortMode(3) }
@@ -201,12 +260,50 @@ struct LibraryPage: View {
 
     private var tabs: some View {
         HStack(spacing: 0) {
-            tabButton("本地音乐", tab: .local, count: model.plan.local.count)
+            tabButton("云盘音乐", tab: .local, count: model.plan.local.count)
             tabButton("我喜欢的", tab: .favorites, count: model.plan.favorites.count)
         }
         .padding(4)
         .background(C.surface.opacity(0.92), in: Capsule(style: .continuous))
         .overlay(Capsule(style: .continuous).stroke(C.border.opacity(0.8), lineWidth: 0.8))
+    }
+
+    /// 退出登录后的本地模式：只有 本地音乐 / 已下载（都来自设备级下载）。
+    private var guestTabs: some View {
+        HStack(spacing: 8) {
+            guestTab("本地音乐", selected: model.page == .localMusic) { model.selectPage(.localMusic) }
+            guestTab("已下载", selected: model.page == .downloaded) { model.selectPage(.downloaded) }
+            Spacer(minLength: 4)
+            Button {
+                Haptic.tap()
+                model.exitLocalOnlyMode()
+            } label: {
+                Text("登录 / 换号")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(C.accent)
+                    .padding(.horizontal, 10)
+                    .frame(height: 34)
+                    .background(C.accent.opacity(0.12), in: Capsule(style: .continuous))
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.95))
+        }
+    }
+
+    private func guestTab(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            guard !selected else { return }
+            Haptic.tap()
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { action() }
+        } label: {
+            Text(label)
+                .font(.system(size: 13.5, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? C.text : C.sub)
+                .padding(.horizontal, 14)
+                .frame(height: 34)
+                .background(selected ? C.surface2 : C.surface.opacity(0.7), in: Capsule(style: .continuous))
+                .overlay(Capsule(style: .continuous).stroke(C.border.opacity(selected ? 0.9 : 0.6), lineWidth: 0.8))
+        }
+        .buttonStyle(.plain)
     }
 
     private func tabButton(_ label: String, tab: LibraryTab, count: Int) -> some View {
@@ -370,6 +467,14 @@ struct LibraryPage: View {
                 Text("轻点歌曲播放 · 长按可下载 / 收藏 / 删除")
                     .font(.system(size: 11))
                     .foregroundStyle(C.dim.opacity(0.8))
+            } else if model.searchText.isEmpty, model.page == .localMusic {
+                Text("轻点播放 · 长按换歌词 / 编辑 / 删除下载文件")
+                    .font(.system(size: 11))
+                    .foregroundStyle(C.dim.opacity(0.8))
+            } else if model.searchText.isEmpty, model.page == .downloaded {
+                Text("轻点播放 · 长按管理下载 / 删除下载文件")
+                    .font(.system(size: 11))
+                    .foregroundStyle(C.dim.opacity(0.8))
             }
         }
         .padding(.top, 14)
@@ -408,6 +513,11 @@ struct LibraryPage: View {
             case .recent:
                 EmptyStateView(icon: "clock.arrow.circlepath", title: "还没有播放记录",
                                message: "播放过的歌曲会按最近播放时间出现在这里，最多保留 200 首。")
+            case .localMusic:
+                EmptyStateView(icon: "arrow.down.circle", title: "还没有本地音乐",
+                               message: "在云盘音乐里点「↓」下载歌曲；下载完成会自动保存本机歌词，并出现在这里。",
+                               actionTitle: model.isLocalOnlyMode ? nil : "去云盘音乐",
+                               action: model.isLocalOnlyMode ? nil : { model.selectPage(.library, tab: .local) })
             case .downloaded:
                 if model.activeDownloadCount == 0 {
                     EmptyStateView(icon: "arrow.down.circle", title: "还没有下载歌曲",
@@ -495,8 +605,12 @@ struct SongRow: View {
             }
             .buttonStyle(.plain)
 
-            DownloadButton(song: song)
-            HeartButton(song: song)
+            if page == .localMusic {
+                lyricBadge
+            } else {
+                DownloadButton(song: song)
+                HeartButton(song: song)
+            }
         }
         .padding(.leading, 10)
         .padding(.trailing, 8)
@@ -511,31 +625,71 @@ struct SongRow: View {
     }
 
     @ViewBuilder private var contextMenu: some View {
-        Button {
-            Haptic.tap()
-            model.toggleFavorite(song)
-        } label: {
-            Label(model.isFavorite(song) ? "取消收藏" : "收藏", systemImage: model.isFavorite(song) ? "heart.slash" : "heart")
-        }
-        Button {
-            model.handleDownloadButton(song)
-        } label: {
-            Label(downloadTitle, systemImage: "arrow.down.circle")
-        }
-        if model.isDownloaded(song) {
+        if page == .localMusic {
+            Button {
+                Haptic.tap()
+                model.openLyricSearch(for: song)
+            } label: {
+                Label(hasDeviceLyric ? "换歌词 / 编辑歌词" : "配歌词", systemImage: "text.quote")
+            }
             Button(role: .destructive) {
                 model.removeDownload(for: song, deleteFile: true)
-                model.showToast("已删除下载缓存")
+                model.showToast("已从本机移除")
             } label: {
                 Label("删除下载文件", systemImage: "trash")
             }
-        }
-        if page == .library || page == .recent || page == .downloaded {
-            Divider()
-            Button(role: .destructive, action: onDelete) {
-                Label("从曲库删除…", systemImage: "trash")
+        } else {
+            Button {
+                Haptic.tap()
+                model.toggleFavorite(song)
+            } label: {
+                Label(model.isFavorite(song) ? "取消收藏" : "收藏", systemImage: model.isFavorite(song) ? "heart.slash" : "heart")
+            }
+            Button {
+                model.handleDownloadButton(song)
+            } label: {
+                Label(downloadTitle, systemImage: "arrow.down.circle")
+            }
+            if model.isDownloaded(song) {
+                Button(role: .destructive) {
+                    model.removeDownload(for: song, deleteFile: true)
+                    model.showToast("已删除下载缓存")
+                } label: {
+                    Label("删除下载文件", systemImage: "trash")
+                }
+            }
+            if page == .library || page == .recent || page == .downloaded {
+                Divider()
+                Button(role: .destructive, action: onDelete) {
+                    Label("从曲库删除…", systemImage: "trash")
+                }
             }
         }
+    }
+
+    private var hasDeviceLyric: Bool {
+        model.deviceLyrics.chosen[song.id] != nil || model.deviceLyrics.auto[song.id] != nil
+    }
+
+    /// 本地音乐（下载歌曲 + 歌词）行尾：显示是否有设备歌词，点按可换歌词 / 配歌词。
+    private var lyricBadge: some View {
+        Button {
+            Haptic.tap()
+            model.openLyricSearch(for: song)
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: "text.quote")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(hasDeviceLyric ? "歌词" : "配歌词")
+                    .font(.system(size: 11.5, weight: .semibold))
+            }
+            .foregroundStyle(hasDeviceLyric ? C.accent : C.sub)
+            .padding(.horizontal, 9)
+            .frame(height: 32)
+            .background(C.surface2.opacity(0.75), in: Capsule(style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.94))
+        .accessibilityLabel(hasDeviceLyric ? "换歌词或编辑歌词" : "为这首歌配歌词")
     }
 
     private var downloadTitle: String {
@@ -903,7 +1057,8 @@ struct DrawerOverlay: View {
                     ScrollView(showsIndicators: false) {
                         VStack(alignment: .leading, spacing: 2) {
                             sectionLabel("音乐库")
-                            navRow(icon: "music.note.list", title: "本地音乐", count: model.plan.local.count,
+                            // 固定顺序（用户确认，三端对齐）：云盘音乐、我喜欢的、最近播放、本地音乐、已下载、已删除。
+                            navRow(icon: "music.note.list", title: "云盘音乐", count: model.plan.local.count,
                                    selected: model.page == .library && model.libraryTab == .local) {
                                 Haptic.tap(); model.openLibraryTabFromDrawer(.local)
                             }
@@ -915,7 +1070,11 @@ struct DrawerOverlay: View {
                                    selected: model.page == .recent) {
                                 Haptic.tap(); model.selectPage(.recent)
                             }
-                            navRow(icon: "arrow.down.circle", title: "已下载", count: model.doneDownloadCount + model.activeDownloadCount,
+                            navRow(icon: "arrow.down.circle", title: "本地音乐", count: model.doneDownloadCount,
+                                   selected: model.page == .localMusic) {
+                                Haptic.tap(); model.selectPage(.localMusic)
+                            }
+                            navRow(icon: "arrow.down.to.line", title: "已下载", count: model.doneDownloadCount + model.activeDownloadCount,
                                    selected: model.page == .downloaded) {
                                 Haptic.tap(); model.selectPage(.downloaded)
                             }

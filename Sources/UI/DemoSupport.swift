@@ -107,7 +107,18 @@ extension AppModel {
     func enterDemoMode() {
         isDemo = true
         let initialScreen = DemoSupport.screen
-        if initialScreen == "welcome" || initialScreen == "login" {
+        if initialScreen == "welcome" || initialScreen == "login" || initialScreen == "welcomelocal" {
+            if initialScreen == "welcomelocal" {
+                // 欢迎页的「本地音乐 / 已下载（本机）」入口：种两条设备级已完成下载记录。
+                let now = nowMillis()
+                downloads = DemoSupport.downloadIndexes.map { idx in
+                    let s = DemoSupport.songs[idx]
+                    return DownloadRecord(songId: s.id, name: s.name, size: s.size, state: .done,
+                                          received: s.size, updatedAt: now - 3_600_000, error: nil,
+                                          fileName: sanitizeFileName(SongName.clean(s.name)))
+                }
+                refreshCacheStats()
+            }
             authState = .loggedOut
             authNotice = ""
             if initialScreen == "login" { isShowingLogin = true }
@@ -138,11 +149,14 @@ extension AppModel {
         let metaDir = AppPaths.metaDir(accountKey)
         try? fm.createDirectory(at: coverDir, withIntermediateDirectories: true)
         try? fm.createDirectory(at: metaDir, withIntermediateDirectories: true)
+        deviceLyrics = DeviceLyricsState()
         for (idx, song) in DemoSupport.songs.enumerated() {
             let title = SongName.displayTitle(song, organize: true)
             let artist = SongName.displayArtist(song, organize: true)
             if let data = demoCover(title: title, artist: artist, index: idx).pngData() {
                 try? data.write(to: coverDir.appendingPathComponent(AppPaths.safeFileStem(song.id) + ".img"), options: .atomic)
+                try? AppPaths.fm.createDirectory(at: AppPaths.localCoversDir, withIntermediateDirectories: true)
+                try? data.write(to: AppPaths.localCoversDir.appendingPathComponent(AppPaths.safeFileStem(song.id) + ".img"), options: .atomic)
             }
             try? DemoSupport.lyricsText.data(using: .utf8)?.write(to: metaDir.appendingPathComponent(AppPaths.safeFileStem(song.id) + ".lrc"), options: .atomic)
         }
@@ -235,6 +249,34 @@ extension AppModel {
         case "downloaded":
             page = .downloaded
             rebuildDisplay()
+        case "localmusic":
+            // 本地音乐 = 下载歌曲 + 歌词（设备级）；「已下载」= 下载管理 / 文件。
+            let ts = nowMillis()
+            for idx in DemoSupport.downloadIndexes {
+                let s = DemoSupport.songs[idx]
+                deviceLyrics.chosen[s.id] = LyricRecord(id: s.id, text: DemoSupport.lyricsText, updatedAt: ts)
+                writeLyricSidecar(for: s, text: DemoSupport.lyricsText)
+            }
+            saveDeviceLyrics()
+            page = .localMusic
+            rebuildDisplay()
+            let song = DemoSupport.songs[1]
+            currentSong = song
+            queue = downloadedDoneSongs()
+            queueIndex = queue.firstIndex(where: { $0.id == song.id }) ?? 0
+            lyrics = LyricsLogic.parse(DemoSupport.lyricsText)
+            duration = 267
+            progress = 78
+            lyricOffsetMs = 0
+            currentLine = -1
+            updateCurrentLine(force: true)
+            currentCover = CoverStore.shared.cached(song)
+            currentCoverTint = currentCover?.dominantTint ?? C.defaultTint
+            isPlaying = true
+            isPreparing = false
+            isPlayerPresented = false
+            isLyricsPage = false
+            locateCurrentIfPossible()
         case "deleted":
             page = .deleted
             rebuildDisplay()
