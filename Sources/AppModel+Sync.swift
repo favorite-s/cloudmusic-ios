@@ -2,6 +2,13 @@ import Foundation
 
 extension AppModel {
 
+    /// 设置 → 云同步 → 「同步提示弹窗」总开关（持久化沿用 autoSyncToast，兼容旧设置）。
+    /// 关闭后所有同步 Toast（进行中 / 排队 / 成功 / 失败）都不弹；同步、重试、lastError 状态仍照常。
+    func showSyncToast(_ text: String, isError: Bool = false) {
+        guard settings.autoSyncToast else { return }
+        showToast(text, isError: isError)
+    }
+
     // MARK: - Scheduling
 
     func needsForegroundSyncCheck(threshold: TimeInterval = 60) -> Bool {
@@ -101,7 +108,7 @@ extension AppModel {
     func requestManualSync() {
         if syncIsRunning {
             syncAgain = true
-            showToast("正在同步，完成后会显示结果")
+            showSyncToast("正在同步，完成后会显示结果")
             return
         }
         syncRetryTask?.cancel()
@@ -126,12 +133,12 @@ extension AppModel {
     func syncNow(manual: Bool) async {
         guard !isDemo else { return }
         guard authState == .loggedIn, !accountKey.isEmpty else {
-            if manual { showToast("请先登录天翼云盘", isError: true) }
+            if manual { showSyncToast("请先登录天翼云盘", isError: true) }
             return
         }
         if syncIsRunning {
             syncAgain = true
-            if manual { showToast("正在同步，请稍候…") }
+            if manual { showSyncToast("正在同步，请稍候…") }
             return
         }
         if manual {
@@ -288,9 +295,9 @@ extension AppModel {
             if manual {
                 let fname = persistedSync.lastFile
                 let extra = fname.isEmpty ? "" : " · \(fname)"
-                showToast("云端同步完成：\(favorites.count) 条收藏 · \(chosenLyrics.count) 条歌词\(extra)")
-            } else if didUpload && settings.autoSyncToast {
-                showToast("收藏已同步到云盘（\(favorites.count) 条）")
+                showSyncToast("云端同步完成：\(favorites.count) 条收藏 · \(chosenLyrics.count) 条歌词\(extra)")
+            } else if didUpload {
+                showSyncToast("收藏已同步到云盘（\(favorites.count) 条）")
             }
         } catch {
             if gen != syncGeneration || accountKey != accountAtStart { return }
@@ -308,9 +315,9 @@ extension AppModel {
             StoreIO.save(persistedSync, to: AppPaths.sync)
             DiagLog.log("sync", "fail: \(message)")
             if manual {
-                showToast("云端同步未完成：\(message)", isError: true)
+                showSyncToast("云端同步未完成：\(message)", isError: true)
             } else {
-                if settings.autoSyncToast { showToast("自动同步未生效：\(message)", isError: true) }
+                showSyncToast("自动同步未生效：\(message)", isError: true)
                 scheduleSyncRetry()
             }
             finishedOK = false

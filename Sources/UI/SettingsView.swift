@@ -349,8 +349,8 @@ struct SettingsView: View {
 
             Divider().overlay(C.hairline)
 
-            toggleRow("自动同步完成提示",
-                      hint: "默认开启：收藏 / 取消收藏、改歌词、调歌词时间、删除 / 恢复歌曲的自动同步成功或失败时显示提示；关闭后不再弹这些提示（自动同步仍正常运行）。手动同步仍会显示结果。",
+            toggleRow("同步提示弹窗",
+                      hint: "默认开启：自动 / 手动同步的进行中、排队、成功、失败都会在顶部弹 Toast；关闭后这些同步提示全部不弹。同步、失败重试与错误状态仍照常运行，设置页 / 在线调试仍可看同步状态。",
                       isOn: Binding(get: { model.settings.autoSyncToast },
                                     set: { model.settings.autoSyncToast = $0; Haptic.tap() }))
 

@@ -279,6 +279,8 @@ struct AppSettings: Codable, Equatable {
     var mergeSameName: Bool = false
     var preload: Bool = true
     var cacheLimitMB: Int = 150
+    /// 同步 Toast / 弹窗总开关（设置里显示为「同步提示弹窗」；保留旧字段名兼容已有设置）。
+    /// 关闭后自动 / 手动同步的进行中、排队、成功、失败提示都不弹；同步与重试照常。
     var autoSyncToast: Bool = true
     var theme: ThemeMode = .system
     var sortMode: Int = 0
