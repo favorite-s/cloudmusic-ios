@@ -575,7 +575,11 @@ final class LxScriptInstance {
         let randomBlock: @convention(block) (Int) -> String = { size in
             let n = max(0, min(size, 4096))
             var bytes = [UInt8](repeating: 0, count: n)
-            if n > 0 { _ = SecRandomCopyBytes(kSecRandomDefault, n, &bytes) }
+            if n > 0 {
+                bytes.withUnsafeMutableBytes { ptr in
+                    _ = SecRandomCopyBytes(kSecRandomDefault, n, ptr.baseAddress!)
+                }
+            }
             return Data(bytes).base64EncodedString()
         }
         let aesBlock: @convention(block) (String, String, String, String) -> String = { data64, mode, key64, iv64 in
@@ -971,12 +975,15 @@ final class OnlineLxRuntime {
 
     func loadSource(_ source: OnlineSource) async throws -> LxScriptInstance {
         let key = cacheKey(source)
+        lxLog("load start \(source.name)")
         lock.lock()
         if let inst = cache[key] { lock.unlock(); return inst }
         if let task = loading[key] { lock.unlock(); return try await task.value }
         let task = Task<LxScriptInstance, Error> { [weak self] in
             guard let self else { throw LxRuntimeError.message("运行时已释放") }
+            lxLog("fetch \(source.name) ...")
             let fetched = try await self.fetchScriptText(source)
+            lxLog("fetched \(source.name) bytes=\(fetched.text.utf8.count) via=\(fetched.viaMirror ?? "raw")")
             let meta = OnlineLxRuntime.parseMeta(fetched.text, fallbackName: source.name)
             let metaName = (meta["name"] as? String) ?? source.name
             let metaJSON: String = {
@@ -985,6 +992,7 @@ final class OnlineLxRuntime {
             }()
             let inst = LxScriptInstance(source: source, script: fetched.text, metaJSON: metaJSON,
                                         metaName: metaName, viaMirror: fetched.viaMirror, session: self.session)
+            lxLog("boot \(source.name) ...")
             try await inst.boot(timeout: 25)
             lxLog("loaded \(source.name) platforms=\(inst.platformOrder.joined(separator: ","))\(fetched.viaMirror == nil ? "" : " via=\(fetched.viaMirror!)")")
             return inst

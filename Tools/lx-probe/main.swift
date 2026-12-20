@@ -29,13 +29,16 @@ func runProbe() async {
         exit(2)
     }
     print("seed sources: \(seedSources.count)")
+    print("runtime init ...")
     let runtime = OnlineLxRuntime.shared
+    print("runtime ready")
 
     // 1) 连接测试：17 源全部 load/init，并发 ≤3（与 Runtime.loadEnabled 相同策略）。
     var loadResults: [OnlineSourceTestResult] = []
     var start = 0
     while start < seedSources.count {
         let end = min(start + 3, seedSources.count)
+        print("load chunk \(start)..<\(end)")
         await withTaskGroup(of: (Int, OnlineSourceTestResult).self) { group in
             for i in start..<end {
                 let s = seedSources[i]
