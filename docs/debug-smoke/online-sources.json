@@ -1,0 +1,132 @@
+{
+  "count" : 17,
+  "defaultsAreEmpty" : true,
+  "enabled" : true,
+  "enabledCount" : 17,
+  "hasIkun" : false,
+  "hasSixyin" : false,
+  "quality" : 0,
+  "seedSourceCount" : 17,
+  "sources" : [
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/changqing\/latest.js",
+      "enabled" : true,
+      "id" : "lx-changqing",
+      "name" : "长青",
+      "type" : "lx"
+    },
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/feichangdao\/latest.js",
+      "enabled" : true,
+      "id" : "lx-feichangdao",
+      "name" : "飞长道",
+      "type" : "lx"
+    },
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/fish\/latest.js",
+      "enabled" : true,
+      "id" : "lx-fish",
+      "name" : "鱼类",
+      "type" : "lx"
+    },
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/flower\/latest.js",
+      "enabled" : true,
+      "id" : "lx-flower",
+      "name" : "花",
+      "type" : "lx"
+    },
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/grass\/latest.js",
+      "enabled" : true,
+      "id" : "lx-grass",
+      "name" : "草",
+      "type" : "lx"
+    },
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/helloworld\/latest.js",
+      "enabled" : true,
+      "id" : "lx-helloworld",
+      "name" : "HelloWorld",
+      "type" : "lx"
+    },
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/huanyin\/latest.js",
+      "enabled" : true,
+      "id" : "lx-huanyin",
+      "name" : "欢音",
+      "type" : "lx"
+    },
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/huibq\/latest.js",
+      "enabled" : true,
+      "id" : "lx-huibq",
+      "name" : "Huibq",
+      "type" : "lx"
+    },
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/hyw\/latest.js",
+      "enabled" : true,
+      "id" : "lx-hyw",
+      "name" : "HYW",
+      "type" : "lx"
+    },
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/jiexiang\/latest.js",
+      "enabled" : true,
+      "id" : "lx-jiexiang",
+      "name" : "解放香",
+      "type" : "lx"
+    },
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/juhe\/latest.js",
+      "enabled" : true,
+      "id" : "lx-juhe",
+      "name" : "JuheApi",
+      "type" : "lx"
+    },
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/qdy\/latest.js",
+      "enabled" : true,
+      "id" : "lx-qdy",
+      "name" : "QDY",
+      "type" : "lx"
+    },
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/qingliang\/latest.js",
+      "enabled" : true,
+      "id" : "lx-qingliang",
+      "name" : "清凉",
+      "type" : "lx"
+    },
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/suyin\/latest.js",
+      "enabled" : true,
+      "id" : "lx-suyin",
+      "name" : "素音",
+      "type" : "lx"
+    },
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/xinghai\/latest.js",
+      "enabled" : true,
+      "id" : "lx-xinghai",
+      "name" : "星海",
+      "type" : "lx"
+    },
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/xinglan\/latest.js",
+      "enabled" : true,
+      "id" : "lx-xinglan",
+      "name" : "星澜",
+      "type" : "lx"
+    },
+    {
+      "baseUrl" : "https:\/\/raw.githubusercontent.com\/pdone\/lx-music-source\/main\/yuningxi\/latest.js",
+      "enabled" : true,
+      "id" : "lx-yuningxi",
+      "name" : "玉宁溪",
+      "type" : "lx"
+    }
+  ],
+  "summary" : "已启用 17 \/ 17 个 LX 用户源 · 默认不内置"
+}

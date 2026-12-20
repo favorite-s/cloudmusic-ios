@@ -1,0 +1,110 @@
+{
+  "count" : 27,
+  "errors" : [
+    "飞长道 · 咪咕音乐：未找到相关歌曲",
+    "欢音 · 咪咕音乐：没找到",
+    "素音 · 咪咕音乐：未找到相关歌曲",
+    "飞长道 · 网易云音乐：响应解析失败"
+  ],
+  "ms" : 2186,
+  "ok" : true,
+  "query" : "晴天",
+  "sample" : [
+    {
+      "artist" : "周杰伦",
+      "key" : "lx:lx-feichangdao:kw:MUSIC_228908",
+      "name" : "晴天",
+      "platform" : "kw",
+      "quality" : "酷我音乐 · 最高 flac",
+      "sourceLabel" : "飞长道"
+    },
+    {
+      "artist" : "Lucky小爱",
+      "key" : "lx:lx-feichangdao:kw:MUSIC_443391658",
+      "name" : "晴天 (深情版)",
+      "platform" : "kw",
+      "quality" : "酷我音乐 · 最高 flac",
+      "sourceLabel" : "飞长道"
+    },
+    {
+      "artist" : "周杰伦",
+      "key" : "lx:lx-feichangdao:kw:MUSIC_80456317",
+      "name" : "晴天 (Live)",
+      "platform" : "kw",
+      "quality" : "酷我音乐 · 最高 flac",
+      "sourceLabel" : "飞长道"
+    },
+    {
+      "artist" : "哇欣",
+      "key" : "lx:lx-feichangdao:qs:7711446756395255843",
+      "name" : "晴天（杰伦）",
+      "platform" : "qs",
+      "quality" : "汽水音乐 · 最高 128k",
+      "sourceLabel" : "飞长道"
+    },
+    {
+      "artist" : "晚风纯音",
+      "key" : "lx:lx-feichangdao:qs:7676337516358617115",
+      "name" : "晴天",
+      "platform" : "qs",
+      "quality" : "汽水音乐 · 最高 128k",
+      "sourceLabel" : "飞长道"
+    },
+    {
+      "artist" : "顾屿",
+      "key" : "lx:lx-feichangdao:qs:7660721135748745251",
+      "name" : "晴天（原版）",
+      "platform" : "qs",
+      "quality" : "汽水音乐 · 最高 128k",
+      "sourceLabel" : "飞长道"
+    },
+    {
+      "artist" : "黄靖轩",
+      "key" : "lx:lx-feichangdao:qs:7676337516358518811",
+      "name" : "晴天（雨渐渐）",
+      "platform" : "qs",
+      "quality" : "汽水音乐 · 最高 128k",
+      "sourceLabel" : "飞长道"
+    },
+    {
+      "artist" : "何慢慢",
+      "key" : "lx:lx-feichangdao:qs:7703071117538707456",
+      "name" : "晴天 (DJ版)",
+      "platform" : "qs",
+      "quality" : "汽水音乐 · 最高 128k",
+      "sourceLabel" : "飞长道"
+    },
+    {
+      "artist" : "一枝鱼",
+      "key" : "lx:lx-feichangdao:qs:7677856022531524614",
+      "name" : "故事的小黄花",
+      "platform" : "qs",
+      "quality" : "汽水音乐 · 最高 128k",
+      "sourceLabel" : "飞长道"
+    },
+    {
+      "artist" : "张俊采",
+      "key" : "lx:lx-feichangdao:qs:7681906039042033705",
+      "name" : "晴天(致敬杰伦)",
+      "platform" : "qs",
+      "quality" : "汽水音乐 · 最高 128k",
+      "sourceLabel" : "飞长道"
+    },
+    {
+      "artist" : "晴天",
+      "key" : "lx:lx-feichangdao:qs:7402972976926672911",
+      "name" : "晴天",
+      "platform" : "qs",
+      "quality" : "汽水音乐 · 最高 128k",
+      "sourceLabel" : "飞长道"
+    },
+    {
+      "artist" : "J.sheoy",
+      "key" : "lx:lx-feichangdao:qs:7485660908549720080",
+      "name" : "晴天",
+      "platform" : "qs",
+      "quality" : "汽水音乐 · 最高 128k",
+      "sourceLabel" : "飞长道"
+    }
+  ]
+}
