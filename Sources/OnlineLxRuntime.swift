@@ -71,7 +71,10 @@ final class LxScriptInstance {
     info: function () { logLine('info', arguments); },
     warn: function () { logLine('warn', arguments); },
     error: function () { logLine('error', arguments); },
-    debug: function () {}
+    debug: function () {},
+    group: function () {}, groupEnd: function () {}, groupCollapsed: function () {},
+    table: function () {}, time: function () {}, timeEnd: function () {},
+    trace: function () {}, assert: function () {}, dir: function () {}, count: function () {}
   };
 
   var B64CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -1283,7 +1286,9 @@ final class OnlineLxRuntime {
         return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<ProbeResult, Error>) in
             let delegate = LxRangeProbeDelegate { result in
                 switch result {
-                case .success(let r): cont.resume(returning: ProbeResult(status: r.status, contentType: r.contentType))
+                case .success(let r):
+                    lxLog("probe \(url.host ?? "") status=\(r.status) type=\(r.contentType)")
+                    cont.resume(returning: ProbeResult(status: r.status, contentType: r.contentType))
                 case .failure(let e): cont.resume(throwing: e)
                 }
             }
@@ -1392,8 +1397,10 @@ final class LxRangeProbeDelegate: NSObject, URLSessionDataDelegate {
             status = http.statusCode
             contentType = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
         }
-        completionHandler(.cancel)
+        // 必须先 finish（标记 finished）再 cancel：cancel 会触发 didCompleteWithError(cancelled)，
+        // 若先 cancel，会把这次成功响应误当成网络错误。
         finish(.success((status, contentType)))
+        completionHandler(.cancel)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
