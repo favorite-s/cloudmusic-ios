@@ -19,6 +19,8 @@ final class DebugServer: ObservableObject {
     @Published private(set) var lastError = ""
 
     private var listener: NWListener?
+    private var shouldRun = false
+    private var failedRetries = 0
     private let queue = DispatchQueue(label: "com.yunpanyinyue.cloudmusic.debugserver")
 
     private init() {}
@@ -27,6 +29,7 @@ final class DebugServer: ObservableObject {
 
     @MainActor
     func start() {
+        shouldRun = true
         if listener != nil { refreshAddress(); return }
         guard let nwPort = NWEndpoint.Port(rawValue: Self.port) else { return }
         isStarting = true
@@ -47,6 +50,7 @@ final class DebugServer: ObservableObject {
                         self.isRunning = true
                         self.isStarting = false
                         self.lastError = ""
+                        self.failedRetries = 0
                         self.currentAddress = Self.makeAddress()
                         DiagLog.log("debug", "server ready \(self.currentAddress) port=\(Self.port)")
                     case .failed(let error):
@@ -57,6 +61,18 @@ final class DebugServer: ObservableObject {
                         self.listener = nil
                         newListener.cancel()
                         DiagLog.log("debug", "server failed: \(error.localizedDescription)")
+                        // 回前台 / 网络切换时 NWListener 偶尔会报 DefunctConnection；自动重建，最多 5 次。
+                        if self.shouldRun {
+                            self.failedRetries += 1
+                            if self.failedRetries <= 5 {
+                                DiagLog.log("debug", "server retry \(self.failedRetries)/5 in 1.2s")
+                                Task { @MainActor [weak self] in
+                                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                                    guard let self, self.shouldRun, self.listener == nil else { return }
+                                    self.start()
+                                }
+                            }
+                        }
                     case .waiting(let error):
                         self.isRunning = false
                         self.isStarting = false
@@ -85,6 +101,8 @@ final class DebugServer: ObservableObject {
 
     @MainActor
     func stop() {
+        shouldRun = false
+        failedRetries = 0
         let old = listener
         listener = nil
         old?.cancel()
