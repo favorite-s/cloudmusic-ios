@@ -275,7 +275,10 @@ final class AppModel: ObservableObject {
         DiagLog.log("auth", "account active key=\(brief.encryptAccount.prefix(8))… label=\(label) new=\(isNewLogin)")
 
         if songs.isEmpty {
-            await scan()
+            // 后台扫描，让登录页 / 启动页立即切到曲库并显示扫描进度。
+            Task { @MainActor [weak self] in
+                await self?.scan()
+            }
         } else {
             rebuildDisplay()
             locateCurrentIfPossible()
@@ -419,6 +422,7 @@ final class AppModel: ObservableObject {
     func dismissPlayer() {
         isPlayerPresented = false
         isLyricsPage = false
+        if page == .recent { rebuildDisplay() }
         locateCurrentIfPossible()
         if needsForegroundSyncCheck() { scheduleSync(delay: 0.2) }
     }

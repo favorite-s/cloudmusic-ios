@@ -89,7 +89,8 @@ extension AppModel {
             guard let self else { return }
             // 等真实时长就绪（最多约 4 秒）再用“结尾时间最接近”的版本挑歌词。
             var waited = 0
-            while waited < 16 && self.currentSong?.id == song.id && self.duration <= 0.5 && self.lyricsLoading {
+            while waited < 16 && self.currentSong?.id == song.id && self.duration <= 0.5
+                    && self.lyricsLoading && (self.isPlaying || self.isPreparing) {
                 do { try await Task.sleep(nanoseconds: 250_000_000) } catch { return }
                 waited += 1
             }

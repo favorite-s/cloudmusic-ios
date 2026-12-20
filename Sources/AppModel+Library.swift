@@ -124,6 +124,7 @@ extension AppModel {
             stopPlayback(clearCurrent: true)
         }
         rebuildDisplay()
+        restorePlaybackIfNeeded()
         locateCurrentIfPossible()
         refreshCacheStats()
         showToast(ordered.isEmpty ? "扫描完成，云盘里没有找到可播放的音乐" : "扫描完成，共 \(ordered.count) 首")

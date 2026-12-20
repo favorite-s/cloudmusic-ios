@@ -37,7 +37,8 @@ enum CryptoSupport {
 
     static func aesECBEncrypt(_ data: Data, key: Data) -> Data? {
         guard !key.isEmpty, key.count == kCCKeySizeAES128 else { return nil }
-        var out = Data(count: data.count + kCCBlockSizeAES128)
+        let outCapacity = data.count + kCCBlockSizeAES128
+        var out = Data(count: outCapacity)
         var outLen: Int = 0
         let status: CCCryptorStatus = out.withUnsafeMutableBytes { outBuf in
             data.withUnsafeBytes { inBuf in
@@ -49,7 +50,7 @@ enum CryptoSupport {
                         keyBuf.baseAddress, key.count,
                         nil,
                         inBuf.baseAddress, data.count,
-                        outBuf.baseAddress, out.count,
+                        outBuf.baseAddress, outCapacity,
                         &outLen
                     )
                 }
