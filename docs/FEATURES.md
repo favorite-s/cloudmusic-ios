@@ -209,6 +209,12 @@
 - `/status` 诊断：`playback.lyricOffsetMs`（当前）、`playback.lyricOffsetFromStore`（当前歌实际 store 值）、`playback.lyricOffsets` / `chosenLyrics` / `deviceLyricOffsets` 计数。
 - 三端协作：Android 会话已确认 per-song / 仅 `inCloudLibrary` 镜像 / 归零写 `.off` 0 + updatedAt / `LyricSync` 按 id；clamp 正在加入。PC 会话已收到审计：PC 对云盘歌仍用全局 `settings.lyricOffsetMs`，且 `favoritesSync.js` 的 lyrics/lyricOffsets 仅透传未合并 → 已请其改为 per-song + 按 id/updatedAt 合并 + 仅库镜像（待 PC 回最终改完/对拍）。
 
+### 13.3 锁屏 / 通知中心歌词 + 灵动岛点按
+- `AppModel+Player.updateNowPlayingInfo`：锁屏 / 通知中心 / 控制中心系统 Now Playing 第二行（Artist 位）在有当前歌词句时显示**当前歌词**；无歌词 / 未到首句回落 `displayArtist`；`AlbumTitle` 保留歌手；`MPMediaItemPropertyLyrics` 写完整歌词（锁屏不显示，兼容表层）；`MPNowPlayingInfoPropertyMediaType = MPNowPlayingInfoMediaType.audio`（iOS 26 系统卡片点按回 App 的 best-effort hardening）。
+- `AppModel+Lyrics.updateCurrentLine`：仅在 `currentLine` 变化 / `force` 时调用 `updateNowPlayingInfo`（不是 10Hz）；换歌 / seek / 调偏移 / 换歌词 / 自动歌词到达都会刷新；无歌词时回落歌手。
+- 灵动岛：系统 Now Playing（`MPNowPlayingInfoCenter` 驱动），第三方没有点击回调 / deep link；点按只展开控制。自定义“点灵动岛打开 App”需要 ActivityKit Live Activity + `widgetURL` / `Link`，但 Apple 对 now-playing 类 Live Activity 有限制，本轮不做；已与用户说明“不是 App 不支持，是系统卡片没有可编程点击”。
+- 模拟器无法看锁屏 / 通知中心；真机复测见 VERIFICATION-2.2.2 §5。
+
 ### 13.2 设置 → 云同步 → 「同步提示弹窗」总开关
 - 旧 `自动同步完成提示` 改名为 **「同步提示弹窗」**（持久化仍用 `autoSyncToast`，兼容已有开关值，默认 true）。
 - `AppModel+Sync.showSyncToast(_:isError:)` 统一 gate；`settings.autoSyncToast == false` → 任何同步 Toast 都不弹：

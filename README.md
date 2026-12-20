@@ -33,6 +33,7 @@
 > - **镜像条件统一**：设备层（下载 / 导入）歌词 / 偏移 canonical；登录时**仅当当前账号云盘库仍含该 song id** 才镜像账号层参与共享同步（与 Android `inCloudLibrary` 一致；不以“收藏里有”作为镜像条件）；账号层不能覆盖设备层。
 > - **同步提示弹窗开关**：设置 → 云同步 →「同步提示弹窗」（默认开；取代原「自动同步完成提示」）。关闭后自动 / 手动同步的进行中、排队、成功、失败 Toast 都不弹；同步、重试、`lastError` 与状态显示仍照常，设置页 / 在线调试仍可看。旧开关值沿用同一持久化字段。
 > - 新增 per-song 合并 / 归零单测（`testLyricsAndOffsetsArePerSongAndResetScoped`；36/36）；`/status` 增 `playback.lyricOffsetFromStore` 与 `lyricOffsets / chosenLyrics / deviceLyricOffsets` 计数，便于真机核对换歌不串偏移。
+> - **锁屏 / 通知中心歌词**：系统“正在播放”的 Artist（第二行）显示**当前歌词句**（无歌词 / 还没到首句回落歌手；原歌手保留在 AlbumTitle；完整歌词写 `MPMediaItemPropertyLyrics`）；只在换句时刷新（不 10Hz）。iOS 灵动岛 / 系统 Now Playing 没有点击回调 → 不能自定义点按跳转；追加 `MPNowPlayingInfoPropertyMediaType = audio` 做 best-effort（iOS 26 上媒体类型缺失可能导致点按回不了 App；不保证）。要做“点灵动岛深链”需 ActivityKit Live Activity + widgetURL，但 Apple 对现在播放类 Live Activity 有限制，本轮未做。
 > - 2.2.1 的手势 / 流畅度 / 歌词搜索卡片 / 自动同步取消修复、2.2.0 本地音乐 / 导入 / 已下载 / 设备歌词 / 账号库全部保留。
 
 > **2.2.1 更新重点（流畅度 / 手势 / 歌词搜索 / 自动同步）**：
@@ -244,7 +245,7 @@ App 只访问你自己的天翼云盘账号（登录、列目录、取直链、�
 ## 版本
 
 - **2.1.0 (30)** · 2026-12-20：对齐 Android 的封面/歌词页手势；帧级平滑扫光；底部播放条改为旋转碟片（外圈进度）+ 扫光歌词 + 圆底按钮；播放页下方改为 Android 布局（一行进度/时间、两个偏移胶囊、文字工具行、玻璃圆底控制行）；「我喜欢的」按收藏时间新→旧（三端统一 id-first tie-break）。
-- **2.2.2 (42)** · 2026-12-20：歌词修改 / 偏移严格按 song id 存储与同步（无全局默认、归零仅本歌）；三端 `lyrics[] / lyricOffsets[]` 按 id + updatedAt 合并；设备层仅当当前云盘库含 id 时镜像账号层；设置 → 云同步新增「同步提示弹窗」总开关（关闭全部同步 Toast，同步仍运行）；per-song 单测 36/36；`/status` 增 per-song 偏移诊断。
+- **2.2.2 (42)** · 2026-12-20：歌词修改 / 偏移严格按 song id 存储与同步（无全局默认、归零仅本歌）；三端 `lyrics[] / lyricOffsets[]` 按 id + updatedAt 合并；设备层仅当当前云盘库含 id 时镜像账号层；设置 → 云同步新增「同步提示弹窗」总开关（关闭全部同步 Toast，同步仍运行）；per-song 单测 36/36；`/status` 增 per-song 偏移诊断；**锁屏 / 通知中心“正在播放”第二行显示当前歌词**（无歌词回落歌手）；NowPlaying 声明 media type audio 做 iOS 26 点按回 App 的 best-effort（灵动岛系统卡片无可自定义点击回调）。
 - **2.2.1 (41)** · 2026-12-20：移除播放页右上角「封面 / 歌词」按钮（手势 + 点空白仍可切换）；歌词空白点击修复（行命中只覆盖文字）；封面碟片只旋转封面层 + 去掉每帧动态阴影 / 60Hz；歌词滚动去 mask、拖动暂停扫光与自动居中；播放页时底层列表 / 底栏不驻留；底栏迷你封面 42→48、进度描边变细；Android 式歌词搜索大卡片实时高亮；自动同步取消不再当失败（不再 cancel 在途 syncNow、不弹「已取消」）。
 - **2.2.0 (40)** · 2026-12-20：抽屉定序与改名（云盘音乐 / 我喜欢的 / 最近播放 / 本地音乐 / 已下载 / 已删除）；云盘曲库按账号存储 + 旧库安全迁移；新增本地音乐页（已下载 + 本机导入 + 设备歌词 / 同名 .lrc / 导入 / 编辑 / 搜索）；已下载降为设备级下载管理与文件；下载完成自动配歌词，设备歌词层 canonical 并镜像账号 chosen / offset；欢迎页退出/未登录本地入口；最近播放设备级解析。
 - **2.0.2 (22)** · 2026-12-20：修复 ATS 配置（去掉 `NSAllowsArbitraryLoadsInWebContent`，恢复 `NSAllowsArbitraryLoads`）→ 修复真机「自动同步未生效：…App Transport Security policy requires…」；在线调试服务在回前台 / 网络切换导致 `NWListener` DefunctConnection 时自动重建（最多 5 次）。
