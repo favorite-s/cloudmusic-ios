@@ -37,6 +37,8 @@ enum AppPaths {
     static let recent = root.appendingPathComponent("recent.json")
     static let downloads = root.appendingPathComponent("downloads.json")
     static let playback = root.appendingPathComponent("playback.json")
+    /// 用户自己配置的在线音乐源（不内置默认；17 个 LX 只作一次性用户配置导入）。
+    static let onlineSources = root.appendingPathComponent("online-sources.json")
     static let logFile = logsDir.appendingPathComponent("diag.log")
     static let logRotated = logsDir.appendingPathComponent("diag.1.log")
 
