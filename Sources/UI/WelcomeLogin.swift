@@ -217,17 +217,20 @@ final class LoginWebController: NSObject, ObservableObject, WKNavigationDelegate
 
     private static let findLoginFrameJS = "(function(){var f=document.getElementById('udb_login');if(!f){var all=document.querySelectorAll('iframe');for(var i=0;i<all.length;i++){var s=all[i].getAttribute('src')||all[i].src||'';if(s.indexOf('open.e.189.cn')>=0||s.indexOf('login')>=0||s.indexOf('oauth')>=0){f=all[i];break;}}}return f?'ok':'none';})()"
 
-    private static let scrollLoginFrameJS = "(function(){var f=document.getElementById('udb_login');if(!f){var all=document.querySelectorAll('iframe');for(var i=0;i<all.length;i++){var s=all[i].getAttribute('src')||all[i].src||'';if(s.indexOf('open.e.189.cn')>=0||s.indexOf('login')>=0||s.indexOf('oauth')>=0){f=all[i];break;}}}if(f){f.scrollIntoView({block:'center',inline:'center'});window.__cmLoginZoom=1;}return !!f;})()"
+    private static let scrollLoginFrameJS = "(function(){var f=document.getElementById('udb_login');if(!f){var all=document.querySelectorAll('iframe');for(var i=0;i<all.length;i++){var s=all[i].getAttribute('src')||all[i].src||'';if(s.indexOf('open.e.189.cn')>=0||s.indexOf('login')>=0||s.indexOf('oauth')>=0){f=all[i];break;}}}if(f){f.scrollIntoView({block:'start',inline:'start'});window.scrollBy(0,-4);window.__cmLoginZoom=1;}return !!f;})()"
 
     /// 把登录 iframe 放大到几乎满屏：页面自身是 1200px 桌面布局，直接改 DOM 容易和站点样式打架；
-    /// 用 WKWebView.pageZoom + scrollIntoView 更稳，且登录 iframe 内部仍是 400px 布局。
+    /// 用 WKWebView.pageZoom + scrollIntoView（按 iframe 左上角对齐）更稳。
+    /// 登录 iframe 内部仍是 400px 布局；zoom=2.0 时可见 CSS 宽约 490px，400px 登录框可完整显示。
     @MainActor
     func focusLoginArea() async {
         guard let res = try? await webView.evaluateJavaScript(Self.findLoginFrameJS) as? String else { return }
         guard res == "ok" else { return }
-        webView.pageZoom = 2.25
+        webView.pageZoom = 2.0
         isZoomed = true
-        try? await Task.sleep(nanoseconds: 260_000_000)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        _ = try? await webView.evaluateJavaScript(Self.scrollLoginFrameJS)
+        try? await Task.sleep(nanoseconds: 240_000_000)
         _ = try? await webView.evaluateJavaScript(Self.scrollLoginFrameJS)
     }
 

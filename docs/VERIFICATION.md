@@ -2,7 +2,7 @@
 
 - 日期：2026-12-20（Asia/Shanghai）
 - 仓库：https://github.com/favorite-s/cloudmusic-ios （`main` 分支，public）
-- 代码提交：`dcf9d43534e4e2007454b78b46377ce4974bfa95`（加上本文件与截图提交后，代码未再改动）
+- 代码提交：`4522ddf26c3bdeec37c175d5cecce094cdeebad9`（`main`；最终构建/截图即此提交，之后的文档与截图提交不改代码）
 - 目标：iPhone / iOS 16.0+，版本 **2.0.0 (20)**，Bundle ID `com.yunpanyinyue.cloudmusic`
 
 > 结论先说：**云构建、31 项逻辑/加密单测、19 张模拟器界面截图全部通过**；未签名 IPA 已产出并校验结构。
@@ -11,8 +11,8 @@
 ## 1. 云构建（GitHub Actions）
 
 - Workflow：`.github/workflows/build.yml`（push `main` 自动触发）
-- 运行：**#50573351354** — https://github.com/favorite-s/cloudmusic-ios/actions/runs/50573351354
-- 结果：**success**（2026-12-20 10:59 UTC 左右完成）
+- 运行：**#50574142996** — https://github.com/favorite-s/cloudmusic-ios/actions/runs/50574142996
+- 结果：**success**（2026-12-20 11:10 UTC 左右完成）
 - 环境：GitHub 托管 `macos-15` runner，Xcode 16.4，iPhoneOS 18.5 SDK，Swift 5 模式，Release `-sdk iphoneos`（arm64）
 - 构建命令：
 
@@ -26,10 +26,10 @@
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
   ```
 
-- 产物（Artifact `CloudMusic-unsigned-ipa`，ID `17344706059`）：
-  - `CloudMusic-2.0.0-unsigned.ipa`：**1,910,006 字节**
-  - SHA-256：`145a0bb6e4c587e894f11ba1ddb2a9168c9aaac8be986dccaf9b6aa8d22fe6de`
-  - 原始 artifact zip：`CloudMusic-2.0.0-ipa.zip`，1,900,377 字节，SHA-256 `0a5aae41aebab62208b7f002702795e35afb516236e5d02256371565df26610a`
+- 产物（Artifact `CloudMusic-unsigned-ipa`，ID `17344488435`）：
+  - `CloudMusic-2.0.0-unsigned.ipa`：**1,923,427 字节**
+  - SHA-256：`3ad87a4ebe949f1358d486f8d0d7c9cedebc19a3aec50edabc3e45a86a2e033d`
+  - 原始 artifact zip：`CloudMusic-2.0.0-ipa.zip`，1,914,097 字节，SHA-256 `b95eae8ff8302b9cf9a2f06d3c1a0118059ec80e4937e27a5f8421780fb7aefc`
 - IPA 结构校验（本地 Python zipfile + plistlib）：
   - `Payload/CloudMusic.app/`：`CloudMusic`（可执行文件 4,995,416 字节）、`Info.plist`、`Assets.car`、`AppIcon60x60@2x.png`、`PkgInfo`
   - `CFBundleIdentifier = com.yunpanyinyue.cloudmusic`
@@ -43,7 +43,7 @@
 
 ## 2. 逻辑 / 加密单测（31 / 31 通过）
 
-`LogicTests`（macOS 直接运行，不需模拟器），2026-12-20 02:59 UTC 的 run 日志：
+`LogicTests`（macOS 直接运行，不需模拟器），2026-12-20 11:10 UTC 的 run 日志：
 
 ```
 Executed 31 tests, with 0 failures (0 unexpected)
@@ -62,7 +62,7 @@ Executed 31 tests, with 0 failures (0 unexpected)
 ## 3. 模拟器 UI 走查（19 张截图）
 
 - Workflow：`.github/workflows/ui-snapshots.yml`（手动 `workflow_dispatch`；只在模拟器里用 `-uiDemo` 注入演示数据，不连云盘、不动真实账号）
-- 运行：**#50573358544** — https://github.com/favorite-s/cloudmusic-ios/actions/runs/50573358544
+- 运行：**#50574150748** — https://github.com/favorite-s/cloudmusic-ios/actions/runs/50574150748
 - 结果：**success**；设备：iPhone 模拟器（1179×2556）、iOS 18.5 runtime；19 张截图全部采集并上传
 - 截图存放在 `docs/screenshots/`（640px 宽 JPEG；交付文件夹里另附原始 PNG）：
   `00-welcome`、`01-main`、`02-favorites`、`03-player`、`04-lyrics`、`05-settings`、`06-settings-light`、`07-drawer`、`08-light-player`、`09-support`、`10-downloaded`、`11-deleted`、`12-search`、`13-login`、`14-settings-library`、`15-settings-cache`、`16-settings-sync`、`17-settings-diagnostics`、`18-settings-about`
