@@ -18,6 +18,12 @@ enum DemoSupport {
         return nil
     }
 
+    static var settingsAnchor: String? {
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-uiSettingsAnchor"), i + 1 < args.count { return args[i + 1] }
+        return nil
+    }
+
     static let songs: [Song] = [
         Song(id: "demo-01", name: "许嵩 - 摄影艺术.mp3", size: 12_900_000),
         Song(id: "demo-02", name: "许嵩 - YTW.mp3", size: 3_100_000),
@@ -100,6 +106,13 @@ extension AppModel {
 
     func enterDemoMode() {
         isDemo = true
+        let initialScreen = DemoSupport.screen
+        if initialScreen == "welcome" || initialScreen == "login" {
+            authState = .loggedOut
+            authNotice = ""
+            if initialScreen == "login" { isShowingLogin = true }
+            return
+        }
 
         if let t = DemoSupport.themeArg {
             settings.theme = t == "light" ? .light : .dark

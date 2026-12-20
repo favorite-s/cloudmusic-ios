@@ -54,11 +54,17 @@ final class SessionStore {
         return false
     }
 
-    /// 所有 189.cn Cookie 拼成的请求头（去重，同名取最后一个）。
+    /// 发给 `cloud.189.cn`（含 `*.cloud.189.cn`）的 Cookie 请求头。
+    /// 只挑选 domain 匹配 cloud.189.cn 的 Cookie：不能把 `open.e.189.cn` 的同名 JSESSIONID
+    /// 或第三方 21cn 统计 Cookie 混进去（WKWebView 的 allCookies 里都有）。
     func cookieHeader() -> String {
+        let host = "cloud.189.cn"
         var byName: [String: String] = [:]
         var order: [String] = []
         for c in cookies {
+            var domain = c.domain.lowercased()
+            if domain.hasPrefix(".") { domain.removeFirst() }
+            guard !domain.isEmpty, host == domain || host.hasSuffix("." + domain) else { continue }
             if byName[c.name] == nil { order.append(c.name) }
             byName[c.name] = c.value
         }

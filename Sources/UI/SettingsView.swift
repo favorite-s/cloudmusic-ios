@@ -9,32 +9,43 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
-                    hintsCard
-                    accountCard
-                    appearanceCard
-                    libraryCard
-                    cacheCard
-                    syncCard
-                    diagnosticsCard
-                    aboutCard
-                    Text("云盘音乐 · iOS \(AppModel.appVersion) (\(AppModel.appBuild))\n天翼云盘私人音乐库 · 自签版")
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(C.dim)
-                        .multilineTextAlignment(.center)
-                        .lineSpacing(3)
-                        .padding(.top, 6)
-                        .padding(.bottom, 10)
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 16) {
+                        hintsCard
+                        accountCard.id("account")
+                        appearanceCard.id("appearance")
+                        libraryCard.id("library")
+                        cacheCard.id("cache")
+                        syncCard.id("sync")
+                        diagnosticsCard.id("diagnostics")
+                        aboutCard.id("about")
+                        Text("云盘音乐 · iOS \(AppModel.appVersion) (\(AppModel.appBuild))\n天翼云盘私人音乐库 · 自签版")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(C.dim)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(3)
+                            .padding(.top, 6)
+                            .padding(.bottom, 10)
+                            .id("footer")
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
+                .onAppear {
+                    model.refreshCacheStats()
+                    if let anchor = DemoSupport.settingsAnchor {
+                        Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 350_000_000)
+                            proxy.scrollTo(anchor, anchor: .top)
+                        }
+                    }
+                }
             }
         }
         .sheet(isPresented: $showCacheLimitSheet) {
             CacheLimitSheet()
         }
-        .onAppear { model.refreshCacheStats() }
         .confirmationDialog(
             pendingAction?.title ?? "",
             isPresented: Binding(get: { pendingAction != nil }, set: { if !$0 { pendingAction = nil } }),

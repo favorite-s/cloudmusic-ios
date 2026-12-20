@@ -57,6 +57,7 @@ jobs:
             xcrun simctl io "$SIM_UDID" screenshot "screenshots/${name}.png"
             echo "shot ${name}"
           }
+          shot 00-welcome -uiDemo -uiScreen welcome
           shot 01-main -uiDemo -uiScreen main
           shot 02-favorites -uiDemo -uiScreen favorites
           shot 03-player -uiDemo -uiScreen player
@@ -69,6 +70,18 @@ jobs:
           shot 10-downloaded -uiDemo -uiScreen downloaded
           shot 11-deleted -uiDemo -uiScreen deleted
           shot 12-search -uiDemo -uiScreen search
+          shot 14-settings-library -uiDemo -uiScreen settings -uiSettingsAnchor library
+          shot 15-settings-cache -uiDemo -uiScreen settings -uiSettingsAnchor cache
+          shot 16-settings-sync -uiDemo -uiScreen settings -uiSettingsAnchor sync
+          shot 17-settings-diagnostics -uiDemo -uiScreen settings -uiSettingsAnchor diagnostics
+          shot 18-settings-about -uiDemo -uiScreen settings -uiSettingsAnchor about
+          # 登录页联网加载，给它更长的等待时间（仅验证排版与登录框适配）。
+          xcrun simctl terminate "$SIM_UDID" "$APP" 2>/dev/null || true
+          sleep 1
+          xcrun simctl launch "$SIM_UDID" "$APP" -uiDemo -uiScreen login >/dev/null
+          sleep 16
+          xcrun simctl io "$SIM_UDID" screenshot "screenshots/13-login.png"
+          echo "shot 13-login"
           ls -lh screenshots
 
       - name: Upload screenshots
