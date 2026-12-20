@@ -114,7 +114,7 @@ jobs:
           print('after play:', st2['playback']['current'], 'isPlaying=', st2['playback']['isPlaying'])
           png = (base / 'remote-screenshot.png').read_bytes()
           print('remote screenshot bytes:', len(png), 'png=', png[:1] == bytes([137]) and png[1:4] == b'PNG')
-          assert st['app'] == '云盘音乐' and st['version'] == '2.3.2' and st['debugServer']['isRunning']
+          assert st['app'] == '云盘音乐' and st['version'] == '2.3.3' and st['debugServer']['isRunning']
           assert songs['count'] > 0 and songs['songs'][0]['id'] == 'demo-01'
           assert play.get('ok') is True and st2['playback']['current'] is not None
           assert (base / 'remote-screenshot.png').stat().st_size > 10000

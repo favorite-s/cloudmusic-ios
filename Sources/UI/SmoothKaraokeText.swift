@@ -59,8 +59,9 @@ struct SmoothKaraokeText: View {
     }
 
     private func sweep(at date: Date) -> Double {
-        // 外推最多 0.85s：即使没有拿到新 tick（缓冲/卡顿）也不会跑飞；下一次 tick 会重新锚定。
-        let elapsed = max(0, min(0.85, date.timeIntervalSince(anchorDate)))
+    // 外推最多 1.15s：列表页 progress 1.0s 发布一次时底栏扫光仍连续；
+    // 即使没有拿到新 tick（缓冲/卡顿）也不会跑飞；下一次 tick 会重新锚定。
+    let elapsed = max(0, min(1.15, date.timeIntervalSince(anchorDate)))
         let current = anchorTime + (isPlaying ? elapsed : 0)
         return LyricsLogic.sweepProgress(at: current, index: lineIndex, lines: lines, duration: duration)
     }

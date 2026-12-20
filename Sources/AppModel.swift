@@ -33,8 +33,8 @@ struct ExportedFile: Identifiable {
 final class AppModel: ObservableObject {
     static let shared = AppModel()
 
-    static let appVersion = "2.3.2"
-    static let appBuild = "47"
+    static let appVersion = "2.3.3"
+    static let appBuild = "48"
 
     // MARK: Auth
     @Published var authState: AuthState = .checking
@@ -52,7 +52,8 @@ final class AppModel: ObservableObject {
     @Published var page: AppPage = .library
     @Published var libraryTab: LibraryTab = .local
     @Published var searchText: String = "" {
-        didSet { if oldValue != searchText { rebuildDisplay() } }
+        // 设置页不显示列表：清搜索词不触发 rebuild（改为标记 dirty，返回时按需重建）。
+        didSet { if oldValue != searchText, page != .settings { rebuildDisplay() } }
     }
     @Published var isDrawerOpen = false
     @Published var isPlayerPresented = false
@@ -88,6 +89,8 @@ final class AppModel: ObservableObject {
     @Published var libraryFavoriteTotal = 0
     @Published var libraryLocalSubtitle = ""
     @Published var libraryFavoriteSubtitle = ""
+    /// 在设置页期间是否有影响列表的改动（排序/合并/收藏/删除/搜索词等）；没有则从设置返回可复用缓存，不 rebuildDisplay。
+    var displayDirtyWhileSettings = false
     @Published var locateTick = 0
     @Published var locateTargetId: String?
 
@@ -486,11 +489,30 @@ final class AppModel: ObservableObject {
         if target == .localMusic { refreshLocalMusic() }
         if let tab { libraryTab = tab }
         if target == .library, let tab { libraryTab = tab }
+        let wasSettings = page == .settings
+        if target == .settings {
+            page = target
+            // 设置页不清空搜索也会在离开时复用旧列表；若搜索词非空必须清掉并标记 dirty。
+            if !searchText.isEmpty {
+                searchText = ""
+                displayDirtyWhileSettings = true
+            }
+            isDrawerOpen = false
+            return
+        }
         page = target
         searchText = ""
         isDrawerOpen = false
-        rebuildDisplay()
-        locateCurrentIfPossible()
+        if wasSettings, target == .library, !displayDirtyWhileSettings {
+            // 2.3.3：设置页没改显示相关数据 → 直接用进设置前预建的 plan / 双页缓存返回，
+            // 不再跑 buildPlan + 收藏匹配 + 全量过滤（这就是点左上返回 “很卡” 的主因）。
+            applyLibraryTabSelection()
+            locateCurrentIfPossible()
+        } else {
+            displayDirtyWhileSettings = false
+            rebuildDisplay()
+            locateCurrentIfPossible()
+        }
         // B：打开云盘音乐（首页 / 从设置等返回）时轻量刷新 /云盘音乐。
         if target == .library { scheduleCloudFolderRefresh(reason: "open") }
     }
@@ -658,6 +680,8 @@ final class AppModel: ObservableObject {
             visibleSongs = []
             visibleTotal = 0
             visibleSubtitle = ""
+            // 设置页期间发生影响列表的调用（排序/合并设置变化、sync 收藏/删除变化、扫描等）→ 返回列表时需重建。
+            displayDirtyWhileSettings = true
             return
         }
         let activeSongs = songs.filter { !isDeleted($0) }
@@ -787,6 +811,7 @@ final class AppModel: ObservableObject {
             visibleTotal = base.count
             visibleSubtitle = "找到 \(filtered.count) 首 · \(subtitle)"
         }
+        displayDirtyWhileSettings = false
     }
 
     /// 当前页的定位目标（id 必须在 visibleSongs 中），触发 UI 滚动到居中。

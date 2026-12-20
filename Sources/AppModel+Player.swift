@@ -436,15 +436,19 @@ extension AppModel {
         if sec.isFinite, sec >= 0 {
             if abs(sec - progress) > 0.05 {
                 // 性能：progress 是 @Published（AppModel 是 EnvironmentObject），每发布一次会让
-                // 整个列表 / 设置页重算。播放页内 0.25s 一次（自动居中、锁屏歌词要跟手）；
-                // 列表页 0.75s 发布一次（底栏扫光由 TimelineView 外推 ≤0.85s 仍连续）；
-                // 设置页已不挂 PlayerBar，1.0s 一次（只影响锁屏歌词最多 1s 延迟）。
-                let now = Date().timeIntervalSince1970
-                let minInterval: TimeInterval = isPlayerPresented ? 0 : (page == .settings ? 1.0 : 0.75)
-                if now - lastProgressPublishAt >= minInterval {
-                    lastProgressPublishAt = now
-                    progress = sec
-                    updateCurrentLine()
+                // 整个 SettingsView / 列表重算。
+                // 2.3.3：设置页在前台时 **完全不发布** progress（设置页无 PlayerBar；滚动不再被每秒重算打断）。
+                // 设置页退后台/锁屏时 appIsActive=false → 恢复 0.25s 发布，锁屏歌词照常更新。
+                // 列表页 1.0s 发布（底栏扫光 TimelineView 外推 ≤1.15s 仍连续）；播放页 0.25s 跟手。
+                let settingsForeground = page == .settings && appIsActive
+                if !settingsForeground {
+                    let now = Date().timeIntervalSince1970
+                    let minInterval: TimeInterval = isPlayerPresented ? 0 : (page == .settings ? 0.25 : 1.0)
+                    if now - lastProgressPublishAt >= minInterval {
+                        lastProgressPublishAt = now
+                        progress = sec
+                        updateCurrentLine()
+                    }
                 }
             }
             playbackSaveCounter += 1
