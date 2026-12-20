@@ -1,0 +1,275 @@
+[
+  {
+    "auto" : {
+      "artist" : "周杰伦",
+      "artistScore" : 1,
+      "duration" : 270,
+      "durationScore" : 1,
+      "endTime" : 262.64999999999998,
+      "source" : "LRCLIB",
+      "title" : "晴天",
+      "titleScore" : 1,
+      "total" : 1,
+      "versionScore" : 1
+    },
+    "autoMs" : 4,
+    "query" : "周杰伦 晴天",
+    "searchCount" : 5,
+    "searchMs" : 5866,
+    "targetDuration" : 269,
+    "top" : [
+      {
+        "artist" : "周杰伦",
+        "duration" : 270,
+        "endTime" : 262.64999999999998,
+        "source" : "LRCLIB",
+        "title" : "晴天"
+      },
+      {
+        "artist" : "RyaVocal",
+        "duration" : 270.738,
+        "endTime" : 262.86000000000001,
+        "source" : "网易云",
+        "title" : "晴天 (原唱 周杰伦)"
+      },
+      {
+        "artist" : "GYBeat",
+        "duration" : 268.75,
+        "endTime" : 263.61000000000001,
+        "source" : "网易云",
+        "title" : "晴天 (女声版))"
+      },
+      {
+        "artist" : "舟子",
+        "duration" : 252.75999999999999,
+        "endTime" : 237.78,
+        "source" : "网易云",
+        "title" : "晴天"
+      },
+      {
+        "artist" : "陈奕迅",
+        "duration" : 205.423,
+        "endTime" : 178.99000000000001,
+        "source" : "网易云",
+        "title" : "十年"
+      }
+    ]
+  },
+  {
+    "auto" : {
+      "artist" : "周杰伦",
+      "artistScore" : 1,
+      "duration" : 239,
+      "durationScore" : 1,
+      "endTime" : 208.36000000000001,
+      "source" : "LRCLIB",
+      "title" : "青花瓷",
+      "titleScore" : 1,
+      "total" : 1,
+      "versionScore" : 1
+    },
+    "autoMs" : 8,
+    "query" : "周杰伦 青花瓷",
+    "searchCount" : 5,
+    "searchMs" : 5244,
+    "targetDuration" : 239,
+    "top" : [
+      {
+        "artist" : "周杰伦",
+        "duration" : 239,
+        "endTime" : 208.36000000000001,
+        "source" : "LRCLIB",
+        "title" : "青花瓷"
+      },
+      {
+        "artist" : "周杰伦",
+        "duration" : 239,
+        "endTime" : 212.40000000000001,
+        "source" : "LRCLIB",
+        "title" : "青花瓷"
+      },
+      {
+        "artist" : "李文豹",
+        "duration" : 160.929,
+        "endTime" : 141.74000000000001,
+        "source" : "网易云",
+        "title" : "青花瓷 (Live)"
+      },
+      {
+        "artist" : "青花瓷",
+        "duration" : -1,
+        "endTime" : 200.77000000000001,
+        "source" : "酷狗",
+        "title" : "周杰伦"
+      },
+      {
+        "artist" : "许嵩",
+        "duration" : 255,
+        "endTime" : 223.529,
+        "source" : "网易云",
+        "title" : "庐州月"
+      }
+    ]
+  },
+  {
+    "auto" : {
+      "artist" : "买辣椒也用券",
+      "artistScore" : 1,
+      "duration" : 326,
+      "durationScore" : 1,
+      "endTime" : 271.81,
+      "source" : "LRCLIB",
+      "title" : "起风了",
+      "titleScore" : 1,
+      "total" : 1,
+      "versionScore" : 1
+    },
+    "autoMs" : 5,
+    "query" : "买辣椒也用券 起风了",
+    "searchCount" : 5,
+    "searchMs" : 5221,
+    "targetDuration" : 325,
+    "top" : [
+      {
+        "artist" : "买辣椒也用券",
+        "duration" : 326,
+        "endTime" : 271.81,
+        "source" : "LRCLIB",
+        "title" : "起风了"
+      },
+      {
+        "artist" : "冯沁苑(买辣椒也用券)",
+        "duration" : 325.86799999999999,
+        "endTime" : 325.30799999999999,
+        "source" : "网易云",
+        "title" : "起风了"
+      },
+      {
+        "artist" : "冯沁苑(买辣椒也用券)",
+        "duration" : 321.59199999999998,
+        "endTime" : 296.03199999999998,
+        "source" : "网易云",
+        "title" : "起风了 (Acoustic)"
+      },
+      {
+        "artist" : "冯沁苑(买辣椒也用券)",
+        "duration" : 300.72199999999998,
+        "endTime" : 299.72000000000003,
+        "source" : "网易云",
+        "title" : "最后一卷胶片"
+      },
+      {
+        "artist" : "冯沁苑(买辣椒也用券)",
+        "duration" : 269.29599999999999,
+        "endTime" : 268.858,
+        "source" : "网易云",
+        "title" : "第三人称"
+      }
+    ]
+  },
+  {
+    "auto" : {
+      "artist" : "许嵩",
+      "artistScore" : 1,
+      "duration" : -1,
+      "durationScore" : 0.61314285714285655,
+      "endTime" : 252.24000000000001,
+      "source" : "酷狗",
+      "title" : "摄影艺术",
+      "titleScore" : 1,
+      "total" : 0.90715428571428558,
+      "versionScore" : 1
+    },
+    "autoMs" : 3,
+    "query" : "许嵩 摄影艺术",
+    "searchCount" : 8,
+    "searchMs" : 5215,
+    "targetDuration" : 241,
+    "top" : [
+      {
+        "artist" : "许嵩",
+        "duration" : -1,
+        "endTime" : 252.24000000000001,
+        "source" : "酷狗",
+        "title" : "摄影艺术"
+      },
+      {
+        "artist" : "许嵩",
+        "duration" : 267.35700000000003,
+        "endTime" : 251.72999999999999,
+        "source" : "网易云",
+        "title" : "摄影艺术"
+      },
+      {
+        "artist" : "许嵩",
+        "duration" : 36.048000000000002,
+        "endTime" : 32.229999999999997,
+        "source" : "酷狗",
+        "title" : "摄影艺术"
+      },
+      {
+        "artist" : "许嵩",
+        "duration" : 36,
+        "endTime" : 31.079999999999998,
+        "source" : "酷狗",
+        "title" : "摄影艺术"
+      },
+      {
+        "artist" : "许嵩",
+        "duration" : 227.16,
+        "endTime" : 194.53999999999999,
+        "source" : "网易云",
+        "title" : "断桥残雪"
+      },
+      {
+        "artist" : "许嵩",
+        "duration" : 260.89299999999997,
+        "endTime" : 236.65000000000001,
+        "source" : "网易云",
+        "title" : "玫瑰花的葬礼"
+      }
+    ]
+  },
+  {
+    "auto" : {
+      "artist" : "周杰伦",
+      "artistScore" : 1,
+      "duration" : 299,
+      "durationScore" : 1,
+      "endTime" : 263.89999999999998,
+      "source" : "LRCLIB",
+      "title" : "七里香",
+      "titleScore" : 1,
+      "total" : 1,
+      "versionScore" : 1
+    },
+    "autoMs" : 8,
+    "query" : "周杰伦 七里香",
+    "searchCount" : 3,
+    "searchMs" : 5221,
+    "targetDuration" : 299,
+    "top" : [
+      {
+        "artist" : "周杰伦",
+        "duration" : 299,
+        "endTime" : 263.89999999999998,
+        "source" : "LRCLIB",
+        "title" : "七里香"
+      },
+      {
+        "artist" : "周杰伦",
+        "duration" : 297,
+        "endTime" : 263.80000000000001,
+        "source" : "LRCLIB",
+        "title" : "七里香"
+      },
+      {
+        "artist" : "孙燕姿",
+        "duration" : 209.75999999999999,
+        "endTime" : 185.90000000000001,
+        "source" : "网易云",
+        "title" : "遇见"
+      }
+    ]
+  }
+]
