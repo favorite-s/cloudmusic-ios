@@ -102,7 +102,7 @@ jobs:
           mkdir -p lx-probe-out
           swiftc -O \
             -o lx-probe-out/lx-probe \
-            Sources/OnlineSources.swift Sources/OnlineLxRuntime.swift Sources/Storage.swift \
+            Sources/OnlineSources.swift Sources/OnlineLxRuntime.swift Sources/Storage.swift Sources/Models.swift \
             Tools/lx-probe/main.swift 2>&1 | tee lx-probe-out/compile.log
 
       - name: Run 17-source connection + search + resolve probe
