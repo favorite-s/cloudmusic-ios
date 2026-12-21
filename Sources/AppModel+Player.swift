@@ -457,7 +457,10 @@ extension AppModel {
                 // 2.3.4：列表正在被拖动 / 滚动 / 左右翻页（libraryPager 被动 DragGesture）时暂停发布，
                 // 避免每 1s 的页体重算恰好撞上原生分页动画；松手 0.65s 后自动恢复。
                 let dragSuppressed = !isPlayerPresented && now < interactionSuppressUntil
-                if !settingsForeground, !dragSuppressed {
+                // 2.3.9：搜索框正在编辑（键盘/输入法组合中）时也不发布 progress —— 打字期间整页零重算；
+                // 失焦后下一 tick 立刻恢复；退后台 appIsActive=false 仍更新锁屏歌词，打开播放器不受影响。
+                let searchEditing = isSearchEditing && appIsActive && !isPlayerPresented
+                if !settingsForeground, !dragSuppressed, !searchEditing {
                     let minInterval: TimeInterval = isPlayerPresented ? 0.25 : (page == .settings ? 0.25 : 1.0)
                     let forceLinePublish = isPlayerPresented && lineChanged
                     if forceLinePublish || now - lastProgressPublishAt >= minInterval {

@@ -111,6 +111,9 @@ struct LibraryPage: View {
     @State private var pendingDelete: Song?
     @State private var showSort = false
     @State private var showImporter = false
+    /// 2.3.9：搜索输入框聚焦期间**卸载重列表**（TabView/双页/1140 行）只留轻量提示，
+    /// 从根上避免键盘/输入法每次文字变化牵动整个列表布局；提交或失焦后恢复（此时显示过滤结果）。
+    @State private var searchEditing = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -121,9 +124,14 @@ struct LibraryPage: View {
                     .padding(.top, 8)
             }
             if model.page != .settings {
-                // 2.3.6：输入框独立成子视图（局部 draft + 防抖），敲字 / 唤出键盘不再让
-                // LibraryPage + 双页 TabView 整体重算（旧实现每敲一个字 rebuildDisplay 建 plan）。
-                LibrarySearchBar(initialText: model.searchText)
+                // 2.3.9：输入框只在提交/清空/失焦时改 model；编辑期间卸载重列表，打字零整页开销。
+                LibrarySearchBar(initialText: model.searchText,
+                                 externalText: model.searchText,
+                                 onApply: { model.applySearchText($0) },
+                                 onFocusChange: { editing in
+                                     model.setSearchEditing(editing)
+                                     searchEditing = editing
+                                 })
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
             }
@@ -132,7 +140,9 @@ struct LibraryPage: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
             }
-            if model.page == .library, !model.isLocalOnlyMode {
+            if searchEditing {
+                searchEditingHint
+            } else if model.page == .library, !model.isLocalOnlyMode {
                 // 2.3.2：对齐 Android ViewPager2 —— 两个 tab 预建双页、原生横向翻页；
                 // 不再用自定义 DragGesture + rebuildDisplay + spring 动画切换（那样每次滑完都会卡一下）。
                 libraryPager
@@ -166,6 +176,27 @@ struct LibraryPage: View {
         }
         // 其余子页（最近播放 / 本地音乐 / 已下载 / 已删除）与设置一致：屏幕左缘右滑返回。
         .simultaneousGesture(libraryEdgeBack)
+        .onChange(of: model.page) { _ in
+            if searchEditing { searchEditing = false }
+        }
+    }
+
+    /// 搜索编辑期间的轻量占位（不渲染任何歌曲行/分页容器）。
+    private var searchEditingHint: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(C.dim)
+            Text("输入歌名或歌手后点「搜索」")
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(C.sub)
+            Text("打字时列表暂停刷新，确认搜索后显示结果")
+                .font(.system(size: 11.5))
+                .foregroundStyle(C.dim)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, 24)
     }
 
     /// Android ViewPager2 等价：预建「云盘音乐 / 我喜欢的」两页，系统原生横向翻页（跟手），
@@ -1407,27 +1438,36 @@ struct DrawerOverlay: View {
     }
 }
 
-// MARK: - Library search bar (local draft + debounce)
+// MARK: - Library search bar (2.3.9: typing never touches model / list)
 
-/// 2.3.6：把搜索输入从 LibraryPage 的 @FocusState + @Published searchText 里拆出来。
-/// - 输入框自己持有 `draft` 和焦点：**每个按键 / 唤出键盘只重算这个 42pt 的小视图**；
-/// - 输入停顿 160ms 才把词交给 model.searchText → applySearchFilter（只过滤预建 base，不 buildPlan）；
-/// - 外部清空（切页 / 空状态按钮 / 播放）经 onChange(of: model.searchText) 同步回 draft；
-/// - 清空按钮立即生效，回车立即生效并收起键盘。
+/// 2.3.9：搜索输入采用“提交式”。
+/// - 打字 / 中文输入法拼音与候选选择期间：**只改本视图的 `draft`**，绝不改 `model.searchText`，
+///   不触发过滤、不重建 LibraryPage/TabView、也不发 progress（编辑中 handleTick 跳过）。
+///   （2.3.6 的 160ms 防抖仍会在中文候选停顿/慢速按键时触发整页过滤，导致键盘几乎打不了字。）
+/// - 真正应用：键盘“搜索”（onSubmit）、新增的“搜索”胶囊按钮、清空 X、失焦（onFocusChange=false）；
+///   只在这些时点 `onApply(draft)` → model.applySearchText → applySearchFilter（预建 base + 搜索索引，只做 contains）。
+/// - 外部清空（切页 / 空状态按钮）通过 externalText 同步回 draft；失焦 / 消失时通知 model 恢复 progress。
 struct LibrarySearchBar: View {
-    @EnvironmentObject private var model: AppModel
     let initialText: String
+    let externalText: String
+    let onApply: (String) -> Void
+    let onFocusChange: (Bool) -> Void
     @State private var draft: String
-    @State private var debounceTask: Task<Void, Never>?
     @FocusState private var focused: Bool
 
-    init(initialText: String) {
+    init(initialText: String, externalText: String,
+         onApply: @escaping (String) -> Void, onFocusChange: @escaping (Bool) -> Void) {
         self.initialText = initialText
+        self.externalText = externalText
+        self.onApply = onApply
+        self.onFocusChange = onFocusChange
         _draft = State(initialValue: initialText)
     }
 
+    private var hasPendingChange: Bool { draft != externalText }
+
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 7) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(C.sub)
@@ -1442,18 +1482,34 @@ struct LibrarySearchBar: View {
                     applyNow()
                     focused = false
                 }
+            if !draft.isEmpty, hasPendingChange {
+                Button {
+                    Haptic.tap()
+                    applyNow()
+                    focused = false
+                } label: {
+                    Text("搜索")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(C.accent, in: Capsule(style: .continuous))
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.95))
+                .accessibilityLabel("搜索")
+            }
             if !draft.isEmpty {
                 Button {
                     Haptic.tap()
-                    debounceTask?.cancel()
                     draft = ""
-                    if model.searchText != "" { model.searchText = "" }
+                    onApply("")
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 16))
                         .foregroundStyle(C.sub.opacity(0.8))
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("清空搜索")
             }
         }
         .padding(.horizontal, 12)
@@ -1464,28 +1520,26 @@ struct LibrarySearchBar: View {
                 .stroke(C.border.opacity(0.8), lineWidth: 0.8)
         )
         .onChange(of: draft) { newValue in
-            guard newValue != model.searchText else { return }
-            debounceTask?.cancel()
-            let value = newValue
-            debounceTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 160_000_000)
-                guard !Task.isCancelled else { return }
-                if model.searchText != value { model.searchText = value }
-            }
+            // 删除到空时立刻恢复全列表（输入过程中唯一会碰 model 的情况，且只发生一次）。
+            if newValue.isEmpty, externalText != "" { onApply("") }
         }
-        .onChange(of: model.searchText) { newValue in
-            if newValue != draft {
-                debounceTask?.cancel()
-                draft = newValue
-            }
+        .onChange(of: externalText) { newValue in
+            if newValue != draft { draft = newValue }
+        }
+        .onChange(of: focused) { newValue in
+            onFocusChange(newValue)
+            if !newValue { applyIfNeeded() }
         }
         .onDisappear {
-            debounceTask?.cancel()
+            onFocusChange(false)
         }
     }
 
+    private func applyIfNeeded() {
+        if draft != externalText { onApply(draft) }
+    }
+
     private func applyNow() {
-        debounceTask?.cancel()
-        if model.searchText != draft { model.searchText = draft }
+        if draft != externalText { onApply(draft) }
     }
 }

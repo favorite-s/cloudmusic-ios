@@ -33,8 +33,8 @@ struct ExportedFile: Identifiable {
 final class AppModel: ObservableObject {
     static let shared = AppModel()
 
-    static let appVersion = "2.3.8"
-    static let appBuild = "53"
+    static let appVersion = "2.3.9"
+    static let appBuild = "54"
 
     // MARK: Auth
     @Published var authState: AuthState = .checking
@@ -97,6 +97,12 @@ final class AppModel: ObservableObject {
     var libraryFavoriteBaseSubtitle = ""
     var displayBaseSongs: [Song] = []
     var displayBaseSubtitle = ""
+    /// 2.3.9：预计算搜索索引（小写 title\nartist\nrawName），只在第一次搜索/提交时建一次；搜索提交只做 contains。
+    var libraryLocalSearchKeys: [String]?
+    var libraryFavoriteSearchKeys: [String]?
+    var displaySearchKeys: [String]?
+    /// 2.3.9：搜索输入框正在编辑（键盘/输入法组合中）。编辑期间不发布 progress，避免 1Hz 整页重算打断输入。
+    var isSearchEditing = false
     /// 在设置页期间是否有影响列表的改动（排序/合并/收藏/删除/搜索词等）；没有则从设置返回可复用缓存，不 rebuildDisplay。
     var displayDirtyWhileSettings = false
     /// 2.3.4：页面切换过渡方向（前进从右进 / 返回从左进）与轻量方向过渡。
@@ -537,6 +543,7 @@ final class AppModel: ObservableObject {
     }
 
     func selectPage(_ target: AppPage, tab: LibraryTab? = nil) {
+        isSearchEditing = false
         if target == .localMusic { refreshLocalMusic() }
         if let tab { libraryTab = tab }
         if target == .library, let tab { libraryTab = tab }
@@ -600,12 +607,44 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func filterLibrarySongs(_ base: [Song], q: String) -> [Song] {
+    // MARK: - Search indexing / editing (2.3.9)
+
+    /// 预计算搜索串：歌名 / 歌手 / raw 文件名，小写一次；提交搜索时只做 contains。
+    private func searchHaystack(_ song: Song) -> String {
+        (displayTitle(song) + "\n" + displayArtist(song) + "\n" + song.name).lowercased()
+    }
+
+    private func filterByKeys(_ base: [Song], keys: [String], q: String) -> [Song] {
         guard !q.isEmpty else { return base }
-        return base.filter { song in
-            displayTitle(song).lowercased().contains(q)
-                || displayArtist(song).lowercased().contains(q)
-                || song.name.lowercased().contains(q)
+        guard keys.count == base.count else {
+            // 索引异常兜底（正常不会走到）
+            return base.filter { searchHaystack($0).contains(q) }
+        }
+        var out: [Song] = []
+        out.reserveCapacity(base.count)
+        for i in base.indices where keys[i].contains(q) {
+            out.append(base[i])
+        }
+        return out
+    }
+
+    /// 2.3.9：输入框提交（键盘“搜索”/“搜索”按钮/清空/失焦）才真正改搜索词。
+    /// 打字期间只改 LibrarySearchBar 的局部 draft，不碰 model / 列表 / SwiftUI 树。
+    func applySearchText(_ value: String) {
+        let t0 = Date()
+        if searchText != value {
+            searchText = value
+            let ms = Int(Date().timeIntervalSince(t0) * 1000)
+            DiagLog.log("search", "apply q=\(value) results=\(visibleSongs.count) took=\(ms)ms")
+        }
+    }
+
+    /// 搜索输入框焦点变化：编辑期间暂停 1Hz progress 发布（键盘弹出时不再整页重算）；
+    /// 退后台 appIsActive=false / 打开播放器时仍照常更新锁屏与进度。
+    func setSearchEditing(_ editing: Bool) {
+        if isSearchEditing != editing {
+            isSearchEditing = editing
+            DiagLog.log("search", editing ? "edit begin" : "edit end")
         }
     }
 
@@ -787,6 +826,8 @@ final class AppModel: ObservableObject {
 
             libraryLocalBase = plan.local
             libraryFavoriteBase = plan.favorites
+            libraryLocalSearchKeys = nil
+            libraryFavoriteSearchKeys = nil
             libraryLocalBaseSubtitle = localSub
             libraryFavoriteBaseSubtitle = favSub
             libraryLocalTotal = plan.local.count
@@ -849,17 +890,27 @@ final class AppModel: ObservableObject {
 
         displayBaseSongs = base
         displayBaseSubtitle = subtitle
+        displaySearchKeys = nil
         applySearchFilter()
         displayDirtyWhileSettings = false
     }
 
-    /// 2.3.6：搜索只做过滤（预建 base），不重建 plan / 收藏匹配 / 整理。
-    /// 由搜索词变化（防抖后）调用；重建 plan 后也会调用一次来得到当前可见列表。
+    /// 2.3.9：搜索只做过滤（预建 base + 预计算搜索索引），不重建 plan / 收藏匹配 / 整理。
+    /// 由搜索提交（键盘搜索/搜索按钮/清空/失焦）调用；重建 plan 后也会调用一次来得到当前可见列表。
+    /// 每次提交第一次会为当前 base 建一次 lowercased 索引（约 1140 条），之后同一份 base 的搜索只做 contains。
     private func applySearchFilter() {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if page == .library {
-            libraryLocalSongs = filterLibrarySongs(libraryLocalBase, q: q)
-            libraryFavoriteSongs = filterLibrarySongs(libraryFavoriteBase, q: q)
+            if !q.isEmpty {
+                if libraryLocalSearchKeys == nil {
+                    libraryLocalSearchKeys = libraryLocalBase.map(searchHaystack)
+                }
+                if libraryFavoriteSearchKeys == nil {
+                    libraryFavoriteSearchKeys = libraryFavoriteBase.map(searchHaystack)
+                }
+            }
+            libraryLocalSongs = filterByKeys(libraryLocalBase, keys: libraryLocalSearchKeys ?? [], q: q)
+            libraryFavoriteSongs = filterByKeys(libraryFavoriteBase, keys: libraryFavoriteSearchKeys ?? [], q: q)
             libraryLocalSubtitle = q.isEmpty ? libraryLocalBaseSubtitle
                 : "找到 \(libraryLocalSongs.count) 首 · \(libraryLocalBaseSubtitle)"
             libraryFavoriteSubtitle = q.isEmpty ? libraryFavoriteBaseSubtitle
@@ -881,14 +932,14 @@ final class AppModel: ObservableObject {
             visibleSubtitle = displayBaseSubtitle
             return
         }
-        let filtered = displayBaseSongs.filter { song in
+        if displaySearchKeys == nil {
             if page == .deleted {
-                return song.name.lowercased().contains(q)
+                displaySearchKeys = displayBaseSongs.map { $0.name.lowercased() }
+            } else {
+                displaySearchKeys = displayBaseSongs.map(searchHaystack)
             }
-            let title = displayTitle(song).lowercased()
-            let artist = displayArtist(song).lowercased()
-            return title.contains(q) || artist.contains(q) || song.name.lowercased().contains(q)
         }
+        let filtered = filterByKeys(displayBaseSongs, keys: displaySearchKeys ?? [], q: q)
         visibleSongs = filtered
         visibleTotal = displayBaseSongs.count
         visibleSubtitle = "找到 \(filtered.count) 首 · \(displayBaseSubtitle)"
