@@ -10,6 +10,12 @@
 
 现场：`192.168.8.121:8899` 连接被拒（PC 探测 ICMP 通、TCP 8899 拒；App 未在前台/调试未开），没有 2.3.8 现场日志；本次依据代码路径 + 用户描述修复。
 
+### 0.1 2026-12-21 20:23 现场核对（重要）
+- PC 恢复 8899 后抓 `/status`：**`version: 2.3.5, build: 50`**（page=settings；sync 无 `lastTookMs/lastTrigger` 字段）→ **真机实际运行的是 2.3.5；2.3.6~2.3.8 从未真正安装**（用户以为 2.3.8）。所以“搜索打字仍卡”是 **2.3.5 旧代码**的现象，不能证明 2.3.6 之后的修复无效；2.3.9 才首次真机验证。
+- 已用 `git show 54d37c6`（2.3.5 代码）核对：`searchText.didSet { if oldValue != searchText, page != .settings { rebuildDisplay() } }`（**每键**重建 activeSongs/收藏匹配/buildPlan/双页过滤）；`LibraryPage @FocusState searchFocused` + `TextField(text: $model.searchText)` → 与用户“打不了”完全吻合。
+- 2.3.5 现场同步基线（日志 202 行）：启动登录后 sync **6.937s**（list+download 2.833s + 上传/校验/删旧 4.104s；20:22:05 session expired→20:23:02 重新登录的 56s 是登录，不算同步）；回前台 23:25:17.998→27.600 **9.602s**，紧接着 30.137→30.957 **0.820s** 无上传第二轮（旧版连续触发）；改歌词 chosen saved→upload ok **4.566s**（debounce 0.729s + sync 3.837s）；手动无上传 **1.163s**；自动无上传 **1.053s**。→ 2.3.9 装后用于对比 2.3.8 同步优化。
+- **装 2.3.9 后必须核对**：设置→关于显示 `2.3.9 (54)`，`/status` 为 `version:"2.3.9", build:"54"`；若仍是 2.3.5 则没覆盖成功（装错 IPA/签名）。8899 现可读，装后抓 `[search]` 与 `[sync] ... took`。
+
 ## 1. 为什么 2.3.6~2.3.8 的修复不够
 
 1. **160ms 防抖在中文输入法/慢速按键下仍逐键触发过滤**：
