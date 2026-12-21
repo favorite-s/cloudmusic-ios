@@ -147,7 +147,8 @@ final class CloudClient {
     private init() {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 20
-        cfg.timeoutIntervalForResource = 90
+        // 2.3.9：同步/列表单个请求有各自 timeout；resource 上限 90→45s，避免网络切换时一个任务挂 90s（2.3.5 现场曾 98s 才失败）。
+        cfg.timeoutIntervalForResource = 45
         cfg.httpShouldSetCookies = false
         cfg.httpCookieStorage = nil
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -214,7 +215,8 @@ final class CloudClient {
 
     // MARK: - Listing
 
-    func listFolder(folderId: String, pageNum: Int, pageSize: Int = 60) async throws -> CloudFolderPage {
+    func listFolder(folderId: String, pageNum: Int, pageSize: Int = 60,
+                    timeout: TimeInterval = 20) async throws -> CloudFolderPage {
         var comps = URLComponents(string: Self.cloudBase + "/api/open/file/listFiles.action")!
         comps.queryItems = [
             URLQueryItem(name: "pageSize", value: String(pageSize)),
@@ -228,7 +230,7 @@ final class CloudClient {
         ]
         guard let url = comps.url else { throw CloudError.badURL }
         var req = request(url: url)
-        req.timeoutInterval = 20
+        req.timeoutInterval = timeout
         let (data, resp) = try await plainSession.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw CloudError.network("网络请求失败") }
         if http.statusCode == 401 || http.statusCode == 403 { throw CloudError.notLoggedIn }
@@ -276,7 +278,7 @@ final class CloudClient {
         var page = 1
         let pageSize = 100
         while page <= 200 {
-            let result = try await listFolder(folderId: "-11", pageNum: page, pageSize: pageSize)
+            let result = try await listFolder(folderId: "-11", pageNum: page, pageSize: pageSize, timeout: 10)
             out.append(contentsOf: result.files.filter { !$0.isFolder })
             let got = result.files.count + result.folders.count
             if let count = result.count {
@@ -456,8 +458,10 @@ final class CloudClient {
         return nil
     }
 
-    private func fetchJSONObject(url: URL) async throws -> [String: Any] {
-        let (data, resp) = try await plainSession.data(for: request(url: url))
+    private func fetchJSONObject(url: URL, timeout: TimeInterval = 20) async throws -> [String: Any] {
+        var req = request(url: url)
+        req.timeoutInterval = timeout
+        let (data, resp) = try await plainSession.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw CloudError.network("网络请求失败") }
         if http.statusCode == 401 || http.statusCode == 403 { throw CloudError.notLoggedIn }
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -475,15 +479,15 @@ final class CloudClient {
         return obj
     }
 
-    private func getFileInfoDownloadURL(fileId: String) async throws -> String? {
+    private func getFileInfoDownloadURL(fileId: String, timeout: TimeInterval = 20) async throws -> String? {
         var comps = URLComponents(string: Self.cloudBase + "/api/portal/getFileInfo.action")!
         comps.queryItems = [URLQueryItem(name: "fileId", value: fileId)]
         guard let url = comps.url else { throw CloudError.badURL }
-        let obj = try await fetchJSONObject(url: url)
+        let obj = try await fetchJSONObject(url: url, timeout: timeout)
         return findString(obj, keys: ["downloadUrl"])
     }
 
-    private func getFastDownloadURL(fileId: String) async throws -> String? {
+    private func getFastDownloadURL(fileId: String, timeout: TimeInterval = 20) async throws -> String? {
         var comps = URLComponents(string: Self.cloudBase + "/api/open/file/getFileDownloadUrl.action")!
         comps.queryItems = [
             URLQueryItem(name: "noCache", value: String(nowMillis())),
@@ -491,15 +495,16 @@ final class CloudClient {
             URLQueryItem(name: "dt", value: "1")
         ]
         guard let url = comps.url else { throw CloudError.badURL }
-        let obj = try await fetchJSONObject(url: url)
+        let obj = try await fetchJSONObject(url: url, timeout: timeout)
         return findString(obj, keys: ["fileDownloadUrl"])
     }
 
-    private func followCloudRedirects(from input: URL) async throws -> URL {
+    private func followCloudRedirects(from input: URL, timeout: TimeInterval = 15,
+                                      maxHops: Int = 4) async throws -> URL {
         var current = input
-        for _ in 0..<8 {
+        for _ in 0..<maxHops {
             var req = request(url: current, accept: "*/*")
-            req.timeoutInterval = 15
+            req.timeoutInterval = timeout
             let (_, resp) = try await noRedirectSession.data(for: req)
             guard let http = resp as? HTTPURLResponse else { return current }
             if (300..<400).contains(http.statusCode),
@@ -519,11 +524,12 @@ final class CloudClient {
     }
 
     /// 解析一首歌的可播放/可下载 URL。
-    func resolveStreamURL(fileId: String) async throws -> URL {
+    func resolveStreamURL(fileId: String, timeout: TimeInterval = 20,
+                          redirectTimeout: TimeInterval = 15) async throws -> URL {
         var raw: String?
         var firstError: Error?
         do {
-            raw = try await getFileInfoDownloadURL(fileId: fileId)
+            raw = try await getFileInfoDownloadURL(fileId: fileId, timeout: timeout)
         } catch let e as CloudError where e.isSessionExpired {
             throw e
         } catch {
@@ -531,7 +537,7 @@ final class CloudClient {
         }
         if raw == nil || raw?.isEmpty == true {
             do {
-                raw = try await getFastDownloadURL(fileId: fileId)
+                raw = try await getFastDownloadURL(fileId: fileId, timeout: timeout)
             } catch let e as CloudError where e.isSessionExpired {
                 throw e
             } catch {
@@ -544,7 +550,7 @@ final class CloudClient {
         let normalized = Self.normalizeURLString(raw)
         guard let url = URL(string: normalized) else { throw CloudError.badURL }
         if normalized.contains("downloadFile.action") {
-            return try await followCloudRedirects(from: url)
+            return try await followCloudRedirects(from: url, timeout: redirectTimeout, maxHops: 4)
         }
         return url
     }
@@ -555,11 +561,11 @@ final class CloudClient {
         var lastError: Error?
         for attempt in 0..<2 {
             do {
-                let url = try await resolveStreamURL(fileId: fileId)
+                // 2.3.9：同步名单下载专用短超时（取直链 8s / 每跳重定向 5s 最多 4 跳 / 数据 8s）；
+                // 2.3.5 现场网络切换时曾出现 sync 98.4s 才 "请求超时"（25s 下载 ×2 + 多跳 15s 叠加）。
+                let url = try await resolveStreamURL(fileId: fileId, timeout: 8, redirectTimeout: 5)
                 var req = request(url: url, accept: "*/*")
-                // 2.3.8：同步名单是小 JSON；单次下载 25s → 15s，避免一次卡住把整轮同步拖很久；
-                // 仍保留 2 次尝试（第一次 403/超时会重试一次）。
-                req.timeoutInterval = 15
+                req.timeoutInterval = 8
                 let (data, resp) = try await plainSession.data(for: req)
                 guard let http = resp as? HTTPURLResponse else { throw CloudError.network("网络请求失败") }
                 if (200..<300).contains(http.statusCode) {
@@ -574,6 +580,8 @@ final class CloudClient {
                 throw e
             } catch {
                 lastError = error
+                // 超时立即失败，交给 sync 的 15/45/120s 退避重试；不再第二次白等一遍超时。
+                if let u = error as? URLError, u.code == .timedOut { throw error }
                 if attempt == 0 { continue }
             }
         }
