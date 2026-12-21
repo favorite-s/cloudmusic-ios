@@ -1,12 +1,12 @@
-[2026-12-20 14:03:50.982] [debug] server ready http://192.168.64.6:8899 port=8899
-[2026-12-20 14:03:51.007] [life] active
-[2026-12-20 14:04:05.873] [perf] rebuildDisplay page=library songs=20 took=16ms
-[2026-12-20 14:04:05.888] [perf] rebuildDisplay page=library songs=20 took=9ms
-[2026-12-20 14:04:06.629] [debug] server ready http://192.168.64.6:8899 port=8899
-[2026-12-20 14:04:06.738] [life] active
-[2026-12-20 14:04:32.703] [life] active
-[2026-12-20 14:04:32.805] [debug] server ready http://192.168.64.6:8899 port=8899
-[2026-12-20 14:04:46.139] [perf] rebuildDisplay page=library songs=20 took=8ms
-[2026-12-20 14:04:46.319] [debug] server ready http://192.168.64.6:8899 port=8899
-[2026-12-20 14:04:46.535] [life] active
+[2026-12-21 11:48:41.416] [life] active
+[2026-12-21 11:48:51.978] [life] active
+[2026-12-21 11:49:03.800] [life] active
+[2026-12-21 11:49:03.808] [debug] server ready http://192.168.64.8:8899 port=8899
+[2026-12-21 11:49:17.905] [debug] server ready http://192.168.64.8:8899 port=8899
+[2026-12-21 11:49:18.141] [life] active
+[2026-12-21 11:49:35.065] [perf] rebuildDisplay page=library songs=20 took=8ms
+[2026-12-21 11:49:35.579] [debug] server ready http://192.168.64.8:8899 port=8899
+[2026-12-21 11:49:35.628] [life] active
+[2026-12-21 11:49:51.649] [debug] server ready http://192.168.64.8:8899 port=8899
+[2026-12-21 11:49:51.722] [life] active
 
