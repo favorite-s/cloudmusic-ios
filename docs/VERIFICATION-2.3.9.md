@@ -60,10 +60,19 @@
 - 焦点因点“搜索”按钮/点行播放/切页/滚动等丢失：`onChange(of: focused)` → `onFocusChange(false)` + `applyIfNeeded`；`onDisappear` 只结束编辑不应用。
 - `isSearchEditing` 非 @Published，设置它不触发任何视图重算。
 
+### 2.5 网络超时/重试收紧（据 2.3.5 现场 98.4s 超时）
+- 2.3.5 现场：20:27:46 `[sync] start` → 20:29:24 `[sync] fail: 请求超时。` = **98.4s** 才失败（网络切换/debug server DefunctConnection 期间）；随后同场景 1.67s 成功。旧 `downloadFileData` 25s×2 + `followCloudRedirects` 最多 8 跳×15s + 取直链 20s + `plainSession` resource 90s 叠加可达 90s+。
+- 2.3.9 同步专用超时：
+  - `listFolder(timeout:)` 新增参数；`listRootFilesAll` 根目录 list 20→**10s**（1 页）。
+  - `resolveStreamURL(timeout:redirectTimeout:)`：同步取直链 20→**8s**；`followCloudRedirects` 每跳 15→**5s**、最多 8→**4 跳**；名单数据 GET 15→**8s**。
+  - `downloadFileData`：**超时不再做第二次白等**（立即抛错，交给 sync 15/45/120s 退避重试）；403/416 仍快速重试一次。
+  - `plainSession.timeoutIntervalForResource` 90→**45s**（每任务上限）；其它扫描/上传正常路径不受影响（list 默认 20s；上传 PUT 40s 保持）。
+  - 效果：最坏单次 sync 不再挂 90s+；网络好时仍是原 0.4–3s 快路径。
+
 ## 3. 验证（2.3.9）
 
-- 构建：**#50791761264**（commit `5fc7729`）**success，45/45 单测**（未改 Logic 测试）；IPA **2,472,325 字节** SHA-256 `89e16befbbf40ad4e7bba05e8ee2ed41ae7fd122dc793c2fd6771b1a0ebf5f6d`；zip 2,459,448 字节 SHA-256 `7efe379b4085e6f84da69adb142fea83c0a36c73e5fbfe8d2135d0e69f4fce07`（测试包，不发布）。
-- 快照：**#50791771449**（commit `5fc7729`）**success，27 屏**；`12-search.png` 仍正常显示「许嵩」11 条/曲库 18 首（非编辑态不显示编辑提示，搜索框/已同步 11:46 胶囊正常）；`01-main`/`02-favorites` 2.3.8 同步胶囊保留；`05-settings`/`24-lyric-search` 正常；LX 烟测 17/17、晴天 27 条 3024ms、qs 320k m4a 2101ms `isPlaying=true` `error=""`。编辑态提示/搜索按钮需真机看（未纳入模拟器截图脚本）。
+- 构建：先前 **#50791761264**（commit `5fc7729`）success 45/45（IPA SHA `89e16b…`）；据 2.3.5 现场 98.4s 超时追加 §2.5 超时收紧后，最终构建 **#50801296643**（commit `aea2d92`）**success，45/45 单测**；**最终 IPA 2,472,319 字节 SHA-256 `5b6cd61b1273b92f8581c77f85000407e1f21384e6335c150775f0db3378fc63`**；zip 2,459,469 字节 SHA-256 `99886bb74dca7d66270b0336893359b0d3f329a48268b19c876c0d468ffddb08`（测试包，不发布；请用此最终包，旧 `89e16b…` 作废）。
+- 快照：**#50791771449**（commit `5fc7729`；与最终 `aea2d92` 仅差 CloudClient 超时常量，UI 完全相同）**success，27 屏**；`12-search.png` 仍正常显示「许嵩」11 条/曲库 18 首（非编辑态不显示编辑提示，搜索框/已同步 11:46 胶囊正常）；`01-main`/`02-favorites` 2.3.8 同步胶囊保留；`05-settings`/`24-lyric-search` 正常；LX 烟测 17/17、晴天 27 条 3024ms、qs 320k m4a 2101ms `isPlaying=true` `error=""`。编辑态提示/搜索按钮需真机看（未纳入模拟器截图脚本）。
 - 真机（关键，待用户装 2.3.9）：
   1. 点搜索框：应只出现键盘 + 轻量提示；**连续打中文拼音/候选/英文/快速退格**——逐键应跟手，不再吞字/卡死；观察日志只应有 `[search] edit begin`，打字过程没有 `[search] apply`。
   2. 按键盘“搜索”或点新增“搜索”胶囊：日志 `[search] apply q=... took=..ms`（预期十几~几十 ms、一次索引+contains）；键盘收起、列表显示结果。

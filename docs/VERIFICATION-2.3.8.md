@@ -23,6 +23,7 @@
   - **回前台/上传**：23:25:17.998 → 19.552 remote → 27.600 upload ok = **9.602s**（cloudRefresh 21.155 同时 running）；紧接着 **23:25:30.137→30.957 = 0.820s** 无上传第二轮（旧版上传后连着又一轮）。
   - **改歌词**：chosen saved 23:26:25.797 → start 26.526（debounce 0.729s）→ remote 27.214 → upload ok 30.363 = **编辑后 4.566s；sync 3.837s**。
   - **手动无上传**：21:41:22.622→23.785 = **1.163s**；**自动无上传** 21:41:14.186→15.239 = **1.053s**。
+  - **网络不稳/切换时**：20:27:46.055 start → **20:29:24.447 fail「请求超时」= 98.4s 才失败**（随后 20:29:40.363→42.035 = 1.67s 成功）；20:25:21.319→25:43.727 = **22.4s**（期间 debug server DefunctConnection/重启）→ 25:44.040 又立刻第二轮→25:45.930 = **1.89s**。→ 旧版多跳直链/90s resource 超时会把一次同步拖到 90s+；2.3.9 已把同步专用超时收紧（见 VERIFICATION-2.3.9）。
   - 另：2.3.5 日志有 `[lyric] auto ok 明天过后 source=酷狗 score=0.57`；无 `[search]`/`[life]`/`took` 日志（2.3.9 才加）。
 - **启动**（18:47）：`[debug] server ready` 18:47:35.317 → `[auth] account active` 37.832（2.515s；getBriefInfo + 账号加载/rebuild）→ `[sync] start` 39.433（1.601s 后）→ remote 41.548 → delete old 43.975 → upload ok 43.982 → **从 server ready 到同步完成 8.665s；sync 本身 4.549s**。
 - **无上传**（18:19:49.681→50.695）：**1.014s**（list+download+merge+apply）。
