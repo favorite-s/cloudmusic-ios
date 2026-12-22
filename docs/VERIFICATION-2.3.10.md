@@ -65,7 +65,7 @@
 
 ## 3. 验证（2.3.10）
 
-- 构建：**#51042526203**（commit `117cab5`）build job **success，45/45 单测**；IPA 2,491,401 字节 SHA-256 `72c9a519…`（kw 无 duration 的行还没有 MB）。快照后补：无 duration 的在线结果也按「典型 4 分钟 × 最高音质」估算并标「约」，commit `cacfd0c`，**最终重建 #51048898477**（以最终下载为准；覆盖前者同版本 2.3.10/55）。注：117cab5 的 run 整体 failure 是 lx-probe/lyric-probe 被取消，build job 与产物本身 success。
+- 构建：**最终 #51050418251**（commit `fa94251` = 代码 `cacfd0c`；commit 只多 2.3.10 快照/文档）**success，45/45 单测**；**最终 IPA 2,491,489 字节 SHA-256 `7ef3c8024babd6f3a4b8812d70052454ad16511de54978902c29d5d155869af2`**；zip 2,479,524 字节 SHA-256 `3dad742e54371e704bc882ea1cc6f2f58d9dd610d89def1d64d8a59530ef1c79`（测试包，不发布；旧 `72c9a519…` 的 117cab5 包作废——kw 无 duration 行没有 MB）。注：117cab5 的 run 整体 failure 是 lx-probe/lyric-probe 被取消，build job 与产物本身 success。快照后补：无 duration 的在线结果也按「典型 4 分钟 × 最高音质」估算并标「约」。
 - 快照：**#51042536625**（commit `117cab5`，与最终仅差“无 duration 估算”数据逻辑，UI 相同）**success，27 屏**；LX 烟测 **`lx-test 17/17`（2131ms）**、**`lx-search 26 条 / 1743ms`**（2.3.9 快照 27 条 / 3024ms；真机旧首搜 ~1 分钟）；size 字段已有：index 3 飞长道 qs 320k→`2.6 MB`（estimated=true, 2,752,000 B）、index 0 飞长道 kw 因无 duration 在 117cab5 为空（最终 cacfd0c 按 4 分钟估补上）。
   - `lx-play?index=3` 本次 `ok:false`：index 3 为飞长道·汽水《晴天（杰伦）》，源取链失败后回退到星澜；错误为 **星澜上游域名解析失败 + 星澜汽水备用线路“未授权用户每日上限 10000 次今日已用完”**（`failures.suffix(3)` 只显示最后 3 条）。`lx-test` 17/17 与搜索均正常，属外部取链源波动/配额，非搜索/大小改动回归；试听链路未改（仍 20s 预算/回退）。
 - 真机待验：
