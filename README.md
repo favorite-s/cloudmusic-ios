@@ -33,7 +33,8 @@
 > - 2.3.9 真机出现“系统收起键盘但搜索框仍聚焦” → `searchEditing` 卡在提示页，无按钮/左缘手势可退出。2.3.10：提示页顶部加**「收起键盘」胶囊按钮**；**点提示空白处**；**屏幕左缘右滑**；`dismissSignal` 强制失焦并应用草稿；监听 `UIResponder.keyboardWillHideNotification`（系统收键盘但焦点残留时自动退出、显示已应用结果）。四种方式都回列表（有草稿按草稿过滤）。
 > - 2.3.9 启动日志 `[perf] rebuildDisplay ... 1156首 took=1307ms` ×3：`SongName.versionBase` 每首每轮重新编译 `NSRegularExpression`。**NameLogic 静态正则缓存**；去掉 `restorePlaybackIfNeeded` 与 `activateAccount` 的两次多余 rebuild。预计启动少 3s+。
 > - 2.3.9 实测：自动无变化 sync **135ms**（只 1 页 list=126ms）；启动 sync 1.777s（list=258ms + download=1509ms）；2.3.5 对应 1.05s / 6.94s / 22.4s / 98.4s 超时。
-> - 构建 #51040821382；快照 #51040831724；详见 `docs/VERIFICATION-2.3.10.md`。
+> - **2.3.10 追加：聚合在线搜索提速 + 大小 MB**：17 个已启用 LX 源脚本加载改为**一次并行**；raw/gh-proxy/ghfast **同时竞速**（6s 超时）；**脚本磁盘缓存 3 天**；打开搜索页即预加载。搜索改为**增量显示**（每完成一个平台立刻合并进列表，顶部显示「还在聚合 x/y」），provider 超时 28→**9s**，同查询缓存 90→**300s**；日志 `[online] preload/search start/progress/done took`。在线结果行新增**大小 MB**：原始项有 size 用真实值；多数 LX 搜索结果无字节数 → 按 时长×最高音质 估算并标「约 X MB」。
+> - 构建 #51042526203；快照 #51042536625；详见 `docs/VERIFICATION-2.3.10.md`。
 
 > **2.3.9 更新重点（搜索键盘打字卡死修复：提交式搜索 + 编辑中卸载重列表 + 索引）**：
 > - 2.3.6 的 160ms 防抖在中文输入法/慢速按键下仍会逐键触发 `model.searchText → applySearchFilter → 整页/双页 TabView 重算`（拼音组合与候选停顿常 >160ms）→ “打不了”。2.3.9 改为**提交式**：打字/拼音组合/候选/退格（非空）只改 42pt 输入框局部 `draft`，**完全不碰 model/列表/progress**；仅在键盘“搜索”、新增“搜索”胶囊（draft≠已应用）、清空 X、失焦、删到空时应用。

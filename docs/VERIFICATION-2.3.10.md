@@ -16,6 +16,22 @@
 - **2.3.9 临时绕法**：点搜索框让键盘再出现 → 按键盘“搜索”（空词亦可）→ onSubmit 会 `focused=false` 回列表；或杀 App 重开。
 - 2.3.9 搜索打字：未捕获到 `[search] apply`（用户没提交过搜索）；用户反馈从“打字卡”转为“收不起键盘”，说明键盘输入已可用；仍需 2.3.10 装后实测。
 
+### 1.1 追加反馈：聚合在线搜索近 1 分钟 + 在线结果没有大小 MB
+
+- 现场 `/online/sources`：**17 个种子 LX 源全部 enabled**（`enabledCount=17`）；每个脚本有多个平台，search provider 数量远大于 1。
+- 用户搜索“红豆”后 `/action/lx-search?q=红豆` 45ms 命中缓存：**28 条结果、4 个平台失败**；`/logs` 在 19:03:34 有 `[online] debug search q=红豆 tracks=28 errors=4`（2.3.9 无分阶段耗时日志，首搜 ~1 分钟由用户反馈 + 代码路径确认）。
+- 慢点：
+  1. `loadEnabled` 把 17 个源按 **每批 3 个串行**加载（6 轮）；`fetchScriptText` 按 raw → gh-proxy → ghfast **串行**，每项 25s timeout + session resource 35s，单脚本最坏 75s；**无磁盘缓存**，每次冷启动首搜都重下 17 个脚本；boot 每个可等 25s。→ 首搜近 1 分钟。
+  2. `search` 必须等**全部 provider** 结束才返回；provider timeout 28s；UI 一直全屏“聚合搜索中…”，最快的源 1s 有结果也不显示；同查询缓存只 90s。
+  3. `OnlineSearchTrack` 无 size 字段/行内无 MB。LX 搜索项大多只给 `interval` + 品质（如 最高 flac / 320k），没有真实字节数。
+
+**2.3.10 在线搜索改动**：
+1. **脚本加载**：`loadEnabled` 17 源**一次并行**；`fetchScriptText` 原始链接 + gh-proxy + ghfast **同时竞速**（先成功即返回并 cancel 其余）；`fetchOneScript` 6s、session request 6s/resource 12s、boot 10s；**脚本磁盘缓存 3 天**（`Caches/lx-script-cache/<id>-<hash>.js`）；打开在线搜索页就 `preloadOnlineSources()` 与输入并行加载。
+2. **增量结果**：新增 `OnlineSearchProgress`；每完成一个 provider 就按 provider 顺序合并/去重回调 `onProgress`，UI 立刻显示已有结果，顶部显示「还在聚合：已返回 x/y 个平台…」，可先试听；全部完成/超时后按旧语义汇总错误（单平台失败仅在该平台无成功结果时上报）。`providerTimeout 28→9s`；同关键词缓存 90→300s（命中 ~45ms）；新增 `[online] search start/preload loaded/progress x/y/search done ... took=ms/cache hit` 日志。
+3. **显示大小 MB**：`OnlineSearchTrack.sizeBytes/sizeEstimated/sizeLabel`；`normalizeSearchItem` 先尝试 raw 的 `size/fileSize/filesize/_size/sizeBytes/...`（字节数或 “12.3 MB/KB/GB”；忽略 “320k” 这种品质串），没有则按 **时长 × 该平台最高音质码率** 估算（24bit/hi-res/master 1800k；flac/ape/wav/lossless 900k；320k/128k 等取数字；默认 320k）；估算结果在行内显示 **「· 约 X MB」**，真实值显示精确 MB；debug `/action/lx-search` sample 增 `size/sizeBytes/estimated`。
+   - 说明：搜索阶段无法逐个取真实文件（取链/HEAD 28 首太慢）；“约”是按时长与最高品质估算，试听解析仍按原链路。不关闭用户任何音源，17 个仍全部参与。
+   - 预计（待装后实测）：首次搜索先显示最快源结果（约 1–4s），总时长 ≤ ~9s provider + 加载（并行竞速/缓存后约 1–3s）；再次打开/同查询秒回；启动后首搜不再重下 17 个脚本。
+
 ## 2. 2.3.10 改动
 
 ### 2.1 搜索编辑退出（四层）
@@ -49,8 +65,8 @@
 
 ## 3. 验证（2.3.10）
 
-- 构建：**#51040821382**（commit `f39e3c6`）→ 待填。
-- 快照：**#51040831724**（commit `f39e3c6`）→ 待填（27 屏；提示页按钮不纳入脚本，需真机）。
+- 构建：**#51042526203**（commit `117cab5`，含在线搜索提速/大小 MB 的最终 2.3.10）**success，45/45 单测**；IPA **2,491,401 字节** SHA-256 `72c9a51904c22515eb773867a3add5c8ceff5d9be6fd267f2cfae96a1508e497`；zip 2,479,934 字节 SHA-256 `99e08d1c4508029c405b23730d404e3966a22c635fbbc075389470d7e19d08c8`（测试包，不发布）。之前加在线改动前的 f39e3c6 构建已取消作废。
+- 快照：**#51042536625**（commit `117cab5`）→ 待填。
 - 真机待验：
   1. 点搜索框 → 顶部提示页 + 「收起键盘」按钮；**直接点「收起键盘」** → 键盘收起、列表恢复；有草稿则按草稿过滤。
   2. 点提示空白处 → 同上；**屏幕左缘右滑** → 同上。
