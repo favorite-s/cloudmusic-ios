@@ -1,12 +1,5 @@
 {
-  "artist" : "哇欣",
-  "format" : "m4a",
-  "host" : "sf6-cdn-tos.douyinstatic.com",
-  "index" : 3,
-  "key" : "lx:lx-feichangdao:qs:7711446756395255843",
-  "ms" : 2101,
-  "name" : "晴天（杰伦）",
-  "ok" : true,
-  "platform" : "qs",
-  "quality" : "320k · HYW"
+  "error" : "LX 试听失败：所有 LX 音源取链失败：星澜(flac)：所有后端均失败（共 2 个）\n星海汽水主线路: 未能找到使用指定主机名的服务器。\n星海汽水备用线路: 星海汽水备用线路: 未授权用户每日上限 10000 次，今日已用完。请申请密钥后继续使用：https:\/\/yy1.zddyr.top\/auth\/dashboard.php；星澜(hires)：所有后端均失败（共 2 个）\n星海汽水主线路: 未能找到使用指定主机名的服务器。\n星海汽水备用线路: 星海汽水备用线路: 未授权用户每日上限 10000 次，今日已用完。请申请密钥后继续使用：https:\/\/yy1.zddyr.top\/auth\/dashboard.php；星澜(320k)：所有后端均失败（共 2 个）\n星海汽水主线路: 未能找到使用指定主机名的服务器。\n星海汽水备用线路: 星海汽水备用线路: 未授权用户每日上限 10000 次，今日已用完。请申请密钥后继续使用：https:\/\/yy1.zddyr.top\/auth\/dashboard.php",
+  "ok" : false,
+  "status" : 502
 }

@@ -1,109 +1,145 @@
 {
-  "count" : 27,
+  "count" : 26,
   "errors" : [
     "飞长道 · 网易云音乐：响应解析失败",
     "飞长道 · 咪咕音乐：未找到相关歌曲",
     "欢音 · 咪咕音乐：没找到",
     "素音 · 咪咕音乐：未找到相关歌曲"
   ],
-  "ms" : 3024,
+  "ms" : 1743,
   "ok" : true,
   "query" : "晴天",
   "sample" : [
     {
       "artist" : "周杰伦",
+      "estimated" : false,
       "key" : "lx:lx-feichangdao:kw:MUSIC_228908",
       "name" : "晴天",
       "platform" : "kw",
       "quality" : "酷我音乐 · 最高 flac",
+      "size" : "",
+      "sizeBytes" : 0,
       "sourceLabel" : "飞长道"
     },
     {
-      "artist" : "薇薇vivi",
-      "key" : "lx:lx-feichangdao:kw:MUSIC_682943867",
-      "name" : "晴天（男女合唱R&B版）",
+      "artist" : "Lucky小爱",
+      "estimated" : false,
+      "key" : "lx:lx-feichangdao:kw:MUSIC_443391658",
+      "name" : "晴天 (深情版)",
       "platform" : "kw",
       "quality" : "酷我音乐 · 最高 flac",
+      "size" : "",
+      "sizeBytes" : 0,
       "sourceLabel" : "飞长道"
     },
     {
       "artist" : "周杰伦",
+      "estimated" : false,
       "key" : "lx:lx-feichangdao:kw:MUSIC_80456317",
       "name" : "晴天 (Live)",
       "platform" : "kw",
       "quality" : "酷我音乐 · 最高 flac",
+      "size" : "",
+      "sizeBytes" : 0,
       "sourceLabel" : "飞长道"
     },
     {
       "artist" : "哇欣",
+      "estimated" : true,
       "key" : "lx:lx-feichangdao:qs:7711446756395255843",
       "name" : "晴天（杰伦）",
       "platform" : "qs",
       "quality" : "汽水音乐 · 最高 128k",
+      "size" : "2.6 MB",
+      "sizeBytes" : 2752000,
       "sourceLabel" : "飞长道"
     },
     {
       "artist" : "晚风纯音",
+      "estimated" : true,
       "key" : "lx:lx-feichangdao:qs:7676337516358617115",
       "name" : "晴天",
       "platform" : "qs",
       "quality" : "汽水音乐 · 最高 128k",
+      "size" : "3.6 MB",
+      "sizeBytes" : 3792000,
       "sourceLabel" : "飞长道"
     },
     {
       "artist" : "顾屿",
+      "estimated" : true,
       "key" : "lx:lx-feichangdao:qs:7660721135748745251",
       "name" : "晴天（原版）",
       "platform" : "qs",
       "quality" : "汽水音乐 · 最高 128k",
+      "size" : "2.8 MB",
+      "sizeBytes" : 2960000,
       "sourceLabel" : "飞长道"
     },
     {
       "artist" : "黄靖轩",
+      "estimated" : true,
       "key" : "lx:lx-feichangdao:qs:7676337516358518811",
       "name" : "晴天（雨渐渐）",
       "platform" : "qs",
       "quality" : "汽水音乐 · 最高 128k",
+      "size" : "3.8 MB",
+      "sizeBytes" : 4032000,
       "sourceLabel" : "飞长道"
     },
     {
       "artist" : "停鹅",
+      "estimated" : true,
       "key" : "lx:lx-feichangdao:qs:7701575217050601481",
       "name" : "晴天（故事的小黄花热歌版）",
       "platform" : "qs",
       "quality" : "汽水音乐 · 最高 128k",
+      "size" : "2.6 MB",
+      "sizeBytes" : 2688000,
       "sourceLabel" : "飞长道"
     },
     {
       "artist" : "J.sheoy",
+      "estimated" : true,
       "key" : "lx:lx-feichangdao:qs:7485660908549720080",
       "name" : "晴天",
       "platform" : "qs",
       "quality" : "汽水音乐 · 最高 128k",
+      "size" : "3.0 MB",
+      "sizeBytes" : 3168000,
       "sourceLabel" : "飞长道"
     },
     {
       "artist" : "何慢慢",
+      "estimated" : true,
       "key" : "lx:lx-feichangdao:qs:7703071117538707456",
       "name" : "晴天 (DJ版)",
       "platform" : "qs",
       "quality" : "汽水音乐 · 最高 128k",
-      "sourceLabel" : "飞长道"
-    },
-    {
-      "artist" : "一枝鱼",
-      "key" : "lx:lx-feichangdao:qs:7677856022531524614",
-      "name" : "故事的小黄花",
-      "platform" : "qs",
-      "quality" : "汽水音乐 · 最高 128k",
+      "size" : "2.8 MB",
+      "sizeBytes" : 2944000,
       "sourceLabel" : "飞长道"
     },
     {
       "artist" : "晴天",
+      "estimated" : true,
       "key" : "lx:lx-feichangdao:qs:7402972976926672911",
       "name" : "晴天",
       "platform" : "qs",
       "quality" : "汽水音乐 · 最高 128k",
+      "size" : "1.8 MB",
+      "sizeBytes" : 1840000,
+      "sourceLabel" : "飞长道"
+    },
+    {
+      "artist" : "梅梅",
+      "estimated" : true,
+      "key" : "lx:lx-feichangdao:qs:7718737590471608361",
+      "name" : "晴天（杰伦）",
+      "platform" : "qs",
+      "quality" : "汽水音乐 · 最高 128k",
+      "size" : "3.7 MB",
+      "sizeBytes" : 3920000,
       "sourceLabel" : "飞长道"
     }
   ]
