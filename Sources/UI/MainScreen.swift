@@ -1,6 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
+import Combine
 
 // MARK: - Logged-in root
 
@@ -114,6 +115,8 @@ struct LibraryPage: View {
     /// 2.3.9：搜索输入框聚焦期间**卸载重列表**（TabView/双页/1140 行）只留轻量提示，
     /// 从根上避免键盘/输入法每次文字变化牵动整个列表布局；提交或失焦后恢复（此时显示过滤结果）。
     @State private var searchEditing = false
+    /// 2.3.10：由父级发信号让输入框失焦（收起键盘按钮 / 左缘右滑 / 点提示空白），不依赖系统键盘焦点是否还在。
+    @State private var searchDismissSignal = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -127,6 +130,7 @@ struct LibraryPage: View {
                 // 2.3.9：输入框只在提交/清空/失焦时改 model；编辑期间卸载重列表，打字零整页开销。
                 LibrarySearchBar(initialText: model.searchText,
                                  externalText: model.searchText,
+                                 dismissSignal: searchDismissSignal,
                                  onApply: { model.applySearchText($0) },
                                  onFocusChange: { editing in
                                      model.setSearchEditing(editing)
@@ -182,21 +186,54 @@ struct LibraryPage: View {
     }
 
     /// 搜索编辑期间的轻量占位（不渲染任何歌曲行/分页容器）。
+    /// 2.3.10：加明确的「收起键盘」按钮 + 点空白区域 + 左缘右滑，任何方式都能退出编辑回到列表
+    /// （2.3.9 若系统把键盘收起但 TextField 仍 focused，会卡在占位页没有任何退出入口）。
     private var searchEditingHint: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 24, weight: .medium))
-                .foregroundStyle(C.dim)
-            Text("输入歌名或歌手后点「搜索」")
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(C.sub)
-            Text("打字时列表暂停刷新，确认搜索后显示结果")
-                .font(.system(size: 11.5))
-                .foregroundStyle(C.dim)
-                .multilineTextAlignment(.center)
+        ZStack {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture { dismissSearchEditing() }
+            VStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundStyle(C.dim)
+                Text("输入歌名或歌手后点「搜索」")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(C.sub)
+                Text("打字时列表暂停刷新，确认搜索后显示结果")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(C.dim)
+                    .multilineTextAlignment(.center)
+                Button {
+                    Haptic.tap()
+                    dismissSearchEditing()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "keyboard.chevron.compact.down")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("收起键盘")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .foregroundStyle(C.accent)
+                    .padding(.horizontal, 16)
+                    .frame(height: 36)
+                    .background(C.surface2.opacity(0.92), in: Capsule(style: .continuous))
+                    .overlay(Capsule(style: .continuous).stroke(C.border.opacity(0.85), lineWidth: 0.8))
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.95))
+                .accessibilityLabel("收起键盘并显示列表")
+                Text("也可以从屏幕左缘向右滑收起")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(C.dim.opacity(0.85))
+            }
+            .padding(.top, 64)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.horizontal, 24)
+    }
+
+    private func dismissSearchEditing() {
+        searchDismissSignal &+= 1
     }
 
     /// Android ViewPager2 等价：预建「云盘音乐 / 我喜欢的」两页，系统原生横向翻页（跟手），
@@ -239,6 +276,14 @@ struct LibraryPage: View {
     private var libraryEdgeBack: some Gesture {
         DragGesture(minimumDistance: 18, coordinateSpace: .global)
             .onEnded { value in
+                // 2.3.10：搜索编辑中，屏幕左缘右滑 = 收起键盘并退出编辑（回到列表/应用当前搜索词）。
+                if searchEditing {
+                    guard value.startLocation.x <= 36, value.translation.width > 48,
+                          abs(value.translation.width) > abs(value.translation.height) * 1.4 else { return }
+                    Haptic.tap()
+                    dismissSearchEditing()
+                    return
+                }
                 guard model.page != .library else { return }
                 guard value.startLocation.x <= 36, value.translation.width > 64,
                       abs(value.translation.width) > abs(value.translation.height) * 1.4 else { return }
@@ -1450,15 +1495,17 @@ struct DrawerOverlay: View {
 struct LibrarySearchBar: View {
     let initialText: String
     let externalText: String
+    let dismissSignal: Int
     let onApply: (String) -> Void
     let onFocusChange: (Bool) -> Void
     @State private var draft: String
     @FocusState private var focused: Bool
 
-    init(initialText: String, externalText: String,
+    init(initialText: String, externalText: String, dismissSignal: Int,
          onApply: @escaping (String) -> Void, onFocusChange: @escaping (Bool) -> Void) {
         self.initialText = initialText
         self.externalText = externalText
+        self.dismissSignal = dismissSignal
         self.onApply = onApply
         self.onFocusChange = onFocusChange
         _draft = State(initialValue: initialText)
@@ -1529,6 +1576,20 @@ struct LibrarySearchBar: View {
         .onChange(of: focused) { newValue in
             onFocusChange(newValue)
             if !newValue { applyIfNeeded() }
+        }
+        // 2.3.10：父级的“收起键盘”按钮 / 左缘右滑 / 点空白 → 强制失焦并应用当前草稿。
+        .onChange(of: dismissSignal) { _ in
+            focused = false
+            onFocusChange(false)
+            applyIfNeeded()
+        }
+        // 系统把键盘收起（下滑/隐藏键）时 TextField 可能仍保持 focused：监听键盘隐藏，直接退出编辑并显示结果，
+        // 避免 2.3.9 那样卡在“提示页 + 无键盘 + 列表隐藏”的状态。
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            guard focused else { return }
+            focused = false
+            onFocusChange(false)
+            applyIfNeeded()
         }
         .onDisappear {
             onFocusChange(false)

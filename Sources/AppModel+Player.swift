@@ -666,7 +666,8 @@ extension AppModel {
             queueIndex = 0
         }
         recordRecent(song)
-        rebuildDisplay()
+        // 2.3.10：applyAccountIdentity 已 build 过 plan/双页；恢复上次播放只设 currentSong/queue/歌词，
+        // 不改 songs/favorites/deleted，无需再 rebuildDisplay（旧版启动这里再花 ~1.3s）。
         currentCover = CoverStore.shared.cached(song)
         if let currentCover { currentCoverTint = currentCover.dominantTint }
         loadCoverForCurrent(song, gen: loadGeneration)

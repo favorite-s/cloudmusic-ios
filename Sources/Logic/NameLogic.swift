@@ -6,9 +6,26 @@ enum SongName {
 
     static let sameSizeTolerance: Int64 = 512 * 1024
 
+    /// 2.3.10：正则缓存。rebuildDisplay（1156 首 buildPlan/titleKey）里 versionBase 每首都会跑
+    /// 括号/版本后缀正则；以前 `NSRegularExpression(pattern:)` 每次调用重新编译 → 真机重建一次 **1.3s**
+    /// （2.3.9 日志 `[perf] rebuildDisplay ... took=1307ms` ×3）。缓存后同一 pattern 只编译一次。
+    private static let regexLock = NSLock()
+    private static var regexCache: [String: NSRegularExpression] = [:]
+
+    private static func cachedRegex(_ pattern: String,
+                                    options: NSRegularExpression.Options = []) -> NSRegularExpression? {
+        let key = "\(options.rawValue)|\(pattern)"
+        regexLock.lock()
+        defer { regexLock.unlock() }
+        if let hit = regexCache[key] { return hit }
+        guard let re = try? NSRegularExpression(pattern: pattern, options: options) else { return nil }
+        if regexCache.count < 256 { regexCache[key] = re }
+        return re
+    }
+
     private static func replacing(_ pattern: String, in text: String, with template: String,
                                  options: NSRegularExpression.Options = []) -> String {
-        guard let re = try? NSRegularExpression(pattern: pattern, options: options) else { return text }
+        guard let re = cachedRegex(pattern, options: options) else { return text }
         let full = NSRange(text.startIndex..., in: text)
         return re.stringByReplacingMatches(in: text, options: [], range: full, withTemplate: template)
     }
@@ -114,7 +131,7 @@ enum SongName {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         // 快速路径：没有 "数字结尾" 的标题（99% 的歌）直接返回，避免搜索过滤时对 1000+ 首逐个跑正则。
         guard let last = trimmed.last, last.isNumber else { return trimmed }
-        guard let re = try? NSRegularExpression(pattern: uploadTimestampSuffix) else { return trimmed }
+        guard let re = cachedRegex(uploadTimestampSuffix) else { return trimmed }
         let ns = trimmed as NSString
         guard let m = re.firstMatch(in: trimmed, range: NSRange(location: 0, length: ns.length)) else { return trimmed }
         func val(_ index: Int) -> Int {
@@ -137,7 +154,7 @@ enum SongName {
     static func stripNumericIdSuffix(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let last = trimmed.last, last.isNumber,
-              let re = try? NSRegularExpression(pattern: numericIdSuffix) else { return trimmed }
+              let re = cachedRegex(numericIdSuffix) else { return trimmed }
         let ns = trimmed as NSString
         let range = NSRange(location: 0, length: ns.length)
         guard let m = re.firstMatch(in: trimmed, range: range), m.range(at: 1).location != NSNotFound else { return trimmed }
@@ -174,7 +191,7 @@ enum SongName {
 
     /// 前导曲目序号（01/02/3. 之类），没有返回 0。
     static func trackNo(_ value: String) -> Int {
-        guard let re = try? NSRegularExpression(pattern: "^(\\d{1,2})(?=\\D)") else { return 0 }
+        guard let re = cachedRegex("^(\\d{1,2})(?=\\D)") else { return 0 }
         let full = NSRange(value.startIndex..., in: value)
         guard let m = re.firstMatch(in: value, range: full),
               let digitRange = Range(m.range(at: 1), in: value),
@@ -207,7 +224,7 @@ enum SongName {
         for keyword in nonMusicKeywords {
             if text.contains(keyword) { return true }
         }
-        if let re = try? NSRegularExpression(pattern: ".*第[0-9一二三四五六七八九十百千]+[集课讲回章节].*"),
+        if let re = cachedRegex(".*第[0-9一二三四五六七八九十百千]+[集课讲回章节].*"),
            re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil {
             return true
         }

@@ -33,8 +33,8 @@ struct ExportedFile: Identifiable {
 final class AppModel: ObservableObject {
     static let shared = AppModel()
 
-    static let appVersion = "2.3.9"
-    static let appBuild = "54"
+    static let appVersion = "2.3.10"
+    static let appBuild = "55"
 
     // MARK: Auth
     @Published var authState: AuthState = .checking
@@ -370,7 +370,7 @@ final class AppModel: ObservableObject {
                 await self?.scan()
             }
         } else {
-            rebuildDisplay()
+            // 2.3.10：applyAccountIdentity 刚 rebuild 过（且 restorePlayback 不再二次 rebuild），这里不再重复 1.3s 构建。
             locateCurrentIfPossible()
             // 2.3.8：启动时若上次同步很近（<30s）且无本地改动，不再重复一次全量 sync；
             // 回前台/定时仍会按需补查（文件未变时只一次根目录 list）。
