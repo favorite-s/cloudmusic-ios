@@ -455,7 +455,8 @@ final class DebugServer: ObservableObject {
         AppModel.shared.onlineDebugTracks = outcome.tracks
         let sample: [[String: Any]] = outcome.tracks.prefix(12).map {
             ["key": $0.key, "platform": $0.platform, "name": $0.name, "artist": $0.artist,
-             "sourceLabel": $0.sourceLabel, "quality": $0.qualitySummary]
+             "sourceLabel": $0.sourceLabel, "quality": $0.qualitySummary,
+             "size": $0.sizeLabel, "estimated": $0.sizeEstimated, "sizeBytes": $0.sizeBytes]
         }
         DiagLog.log("online", "debug search q=\(q) tracks=\(outcome.tracks.count) errors=\(outcome.errors.count)")
         return Self.jsonResponse([

@@ -968,8 +968,9 @@ final class OnlineLxRuntime {
         cfg.httpCookieStorage = nil
         cfg.urlCache = nil
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
-        cfg.timeoutIntervalForRequest = 30
-        cfg.timeoutIntervalForResource = 35
+        // 2.3.10：脚本只有几十 KB；单次 30s 会让“raw 超时→镜像→再镜像”叠到 1 分钟。降为 6s/12s 并并行竞速。
+        cfg.timeoutIntervalForRequest = 6
+        cfg.timeoutIntervalForResource = 12
         session = URLSession(configuration: cfg)
     }
 
@@ -1006,7 +1007,7 @@ final class OnlineLxRuntime {
             let inst = LxScriptInstance(source: source, script: fetched.text, metaJSON: metaJSON,
                                         metaName: metaName, viaMirror: fetched.viaMirror, session: self.session)
             lxLog("boot \(source.name) ...")
-            try await inst.boot(timeout: 25)
+            try await inst.boot(timeout: 10)
             lxLog("loaded \(source.name) platforms=\(inst.platformOrder.joined(separator: ","))\(fetched.viaMirror == nil ? "" : " via=\(fetched.viaMirror!)")")
             return inst
         }
@@ -1052,21 +1053,16 @@ final class OnlineLxRuntime {
         let enabled = sources.filter { $0.enabled && $0.isLX && !$0.trimmedURL.isEmpty }
         guard !enabled.isEmpty else { return ([], []) }
         var results = [Result<LxScriptInstance, Error>?](repeating: nil, count: enabled.count)
-        var start = 0
-        while start < enabled.count {
-            let end = min(start + 3, enabled.count)
-            await withTaskGroup(of: (Int, Result<LxScriptInstance, Error>).self) { group in
-                for i in start..<end {
-                    let s = enabled[i]
-                    group.addTask { [weak self] in
-                        guard let self else { return (i, .failure(LxRuntimeError.message("运行时已释放"))) }
-                        do { return (i, .success(try await self.loadSource(s))) }
-                        catch { return (i, .failure(error)) }
-                    }
+        // 2.3.10：17 个源一次并行（以前每批 3 个串行 6 轮，任一批慢就整体拖长）；脚本下载再并行竞速 + 磁盘缓存。
+        await withTaskGroup(of: (Int, Result<LxScriptInstance, Error>).self) { group in
+            for (i, s) in enabled.enumerated() {
+                group.addTask { [weak self] in
+                    guard let self else { return (i, .failure(LxRuntimeError.message("运行时已释放"))) }
+                    do { return (i, .success(try await self.loadSource(s))) }
+                    catch { return (i, .failure(error)) }
                 }
-                for await (i, r) in group { results[i] = r }
             }
-            start = end
+            for await (i, r) in group { results[i] = r }
         }
         var loaded: [(OnlineSource, LxScriptInstance)] = []
         var errors: [String] = []
@@ -1082,7 +1078,12 @@ final class OnlineLxRuntime {
 
     // MARK: - Search
 
-    func search(keyword: String, sources: [OnlineSource], quality: Int = 0) async -> OnlineSearchOutcome {
+    /// 2.3.10：搜索改为增量回调 + 更短超时。
+    /// - 每完成一个 provider 就合并并回调 onProgress（UI 先到先显示，不再等最慢的源/全部结果）；
+    /// - providerTimeout 28→9s；17 个源一起加载（并行竞速 + 磁盘缓存）；重复查询 5 分钟内直接用缓存。
+    func search(keyword: String, sources: [OnlineSource], quality: Int = 0,
+                providerTimeout: TimeInterval = 9,
+                onProgress: (@MainActor (OnlineSearchProgress) -> Void)? = nil) async -> OnlineSearchOutcome {
         let kw = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !kw.isEmpty else { return OnlineSearchOutcome(tracks: [], errors: ["请输入歌名或歌手"]) }
         let enabled = sources.filter { $0.enabled && $0.isLX && !$0.trimmedURL.isEmpty }
@@ -1115,6 +1116,39 @@ final class OnlineLxRuntime {
             let error: String?
         }
         var chunks = [ProviderChunk?](repeating: nil, count: providers.count)
+        // 按 provider 顺序合并/去重；单平台失败只在其没有任何成功结果时上报（保留旧语义）。
+        func mergedOutcome() -> OnlineSearchOutcome {
+            var tracks: [OnlineSearchTrack] = []
+            var failedByPlatform: [String: [String]] = [:]
+            var succeededPlatforms = Set<String>()
+            for (idx, provider) in providers.enumerated() {
+                guard let chunk = chunks[idx] else { continue }
+                if let err = chunk.error {
+                    failedByPlatform[provider.platform, default: []].append(err)
+                    continue
+                }
+                var count = 0
+                for track in chunk.tracks {
+                    if tracks.contains(where: { $0.key == track.key }) { continue }
+                    let sig = "\(track.platform)|\(track.name)|\(track.artist)|\(track.album)".lowercased()
+                    if tracks.contains(where: { "\($0.platform)|\($0.name)|\($0.artist)|\($0.album)".lowercased() == sig }) { continue }
+                    tracks.append(track)
+                    count += 1
+                }
+                if count > 0 {
+                    succeededPlatforms.insert(provider.platform)
+                    lxLog("search \(provider.source.name) platform=\(provider.platform) tracks=\(count)")
+                }
+            }
+            var failed: [String] = []
+            for (platform, messages) in failedByPlatform where !succeededPlatforms.contains(platform) {
+                failed.append(contentsOf: messages)
+            }
+            return OnlineSearchOutcome(tracks: Array(tracks.prefix(OnlineLxSupport.maxSearchTotal)),
+                                       errors: loadErrors + failed)
+        }
+        await onProgress?(OnlineSearchProgress(tracks: [], errors: loadErrors, completed: 0, total: providers.count))
+        var completed = 0
         await withTaskGroup(of: (Int, ProviderChunk).self) { group in
             for (idx, provider) in providers.enumerated() {
                 let source = provider.source
@@ -1123,7 +1157,7 @@ final class OnlineLxRuntime {
                 group.addTask {
                     do {
                         let raw = try await inst.call(action: "search", source: platform, infoJSON: infoJSON,
-                                                       timeout: 28, label: "LX 搜索")
+                                                       timeout: providerTimeout, label: "LX 搜索")
                         let list: [Any] = {
                             if let arr = raw as? [Any] { return arr }
                             if let d = raw as? [String: Any] {
@@ -1153,34 +1187,60 @@ final class OnlineLxRuntime {
                     }
                 }
             }
-            for await (idx, chunk) in group { chunks[idx] = chunk }
-        }
-        var tracks: [OnlineSearchTrack] = []
-        var failedByPlatform: [String: [String]] = [:]
-        var succeededPlatforms = Set<String>()
-        for (idx, provider) in providers.enumerated() {
-            guard let chunk = chunks[idx] else { continue }
-            if let err = chunk.error {
-                failedByPlatform[provider.platform, default: []].append(err)
-                continue
+            for await (idx, chunk) in group {
+                chunks[idx] = chunk
+                completed += 1
+                let partial = mergedOutcome()
+                lxLog("search progress \(completed)/\(providers.count) tracks=\(partial.tracks.count) errors=\(partial.errors.count)")
+                await onProgress?(OnlineSearchProgress(tracks: partial.tracks, errors: partial.errors,
+                                                       completed: completed, total: providers.count))
             }
-            var count = 0
-            for track in chunk.tracks {
-                if tracks.contains(where: { $0.key == track.key }) { continue }
-                let sig = "\(track.platform)|\(track.name)|\(track.artist)|\(track.album)".lowercased()
-                if tracks.contains(where: { "\($0.platform)|\($0.name)|\($0.artist)|\($0.album)".lowercased() == sig }) { continue }
-                tracks.append(track)
-                count += 1
+        }
+        return mergedOutcome()
+    }
+
+    /// 2.3.10：部分 LX 搜索项可能自带 size/fileSize（字节或 "12.3 MB"）；有就用真实值。
+    private static func parseRawSizeBytes(_ raw: [String: Any]) -> Int64? {
+        for key in ["size", "fileSize", "filesize", "file_size", "_size", "sizeBytes", "fileSizeBytes", "dataSize", "contentLength"] {
+            guard let v = raw[key], !(v is NSNull) else { continue }
+            if let n = v as? NSNumber {
+                let b = n.int64Value
+                if b >= 20_000 && b <= 8_000_000_000 { return b }
+            } else if let s = v as? String {
+                let t = s.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().replacingOccurrences(of: ",", with: "")
+                if let b = Double(t), b >= 20_000 && b <= 8_000_000_000 { return Int64(b) }
+                if let unitIdx = t.firstIndex(where: { $0 == "M" || $0 == "K" || $0 == "G" }) {
+                    let num = Double(t[..<unitIdx]) ?? 0
+                    let tail = t[unitIdx...]
+                    // 只认明确的 "MB/KB/GB"（避免把品质串 "320k" 误当 320KB）。
+                    let mult: Double
+                    if tail.hasPrefix("GB") { mult = 1_073_741_824 }
+                    else if tail.hasPrefix("MB") { mult = 1_048_576 }
+                    else if tail.hasPrefix("KB") { mult = 1024 }
+                    else { continue }
+                    let b = num * mult
+                    if b >= 20_000 && b <= 8_000_000_000 { return Int64(b) }
+                }
             }
-            if count > 0 { succeededPlatforms.insert(provider.platform) }
-            lxLog("search \(provider.source.name) platform=\(provider.platform) tracks=\(count)")
         }
-        var failed: [String] = []
-        for (platform, messages) in failedByPlatform where !succeededPlatforms.contains(platform) {
-            failed.append(contentsOf: messages)
+        return nil
+    }
+
+    /// 2.3.10：搜索项大多不带文件大小 → 用 时长 × 该平台最高音质码率 估算（界面显示“约 X MB”）。
+    private static func estimatedSizeBytes(durationMs: Int, quality: String) -> Int64 {
+        guard durationMs > 0 else { return 0 }
+        let q = quality.lowercased()
+        let kbps: Double
+        if q.contains("24bit") || q.contains("hi-res") || q.contains("hires") || q.contains("master") {
+            kbps = 1800
+        } else if q.contains("flac") || q.contains("ape") || q.contains("wav") || q.contains("lossless") {
+            kbps = 900
+        } else if let n = Int(q.prefix(while: { $0.isNumber })), n > 0 {
+            kbps = Double(n)
+        } else {
+            kbps = 320
         }
-        return OnlineSearchOutcome(tracks: Array(tracks.prefix(OnlineLxSupport.maxSearchTotal)),
-                                   errors: loadErrors + failed)
+        return Int64((Double(durationMs) / 1000.0) * kbps * 1000.0 / 8.0)
     }
 
     private static func normalizeSearchItem(_ rawAny: Any, platform: String, source: OnlineSource,
@@ -1213,6 +1273,9 @@ final class OnlineLxRuntime {
             return ""
         }()
         let duration = OnlineLxSupport.parseIntervalMs(raw["interval"] ?? raw["duration"])
+        let rawSizeBytes = Self.parseRawSizeBytes(raw)
+        let sizeBytes: Int64 = rawSizeBytes ?? Self.estimatedSizeBytes(durationMs: duration, quality: maxQuality)
+        let sizeEstimated = rawSizeBytes == nil && sizeBytes > 0
         var musicInfo = raw
         musicInfo["name"] = name
         musicInfo["singer"] = singer
@@ -1238,6 +1301,8 @@ final class OnlineLxRuntime {
             sourceLabel: scriptName,
             sourceDetail: "LX 脚本 · \(pName) · \(inst.metaName)",
             qualitySummary: "\(pName) · 最高 \(maxQuality)",
+            sizeBytes: sizeBytes,
+            sizeEstimated: sizeEstimated,
             musicInfoJSON: musicInfoJSON
         )
     }
@@ -1346,32 +1411,82 @@ final class OnlineLxRuntime {
         let viaMirror: String?
     }
 
+    private static func stableHash(_ s: String) -> String {
+        var h: UInt64 = 1469598103934665603
+        for b in s.utf8 { h ^= UInt64(b); h = h &* 1099511628211 }
+        return String(h, radix: 16)
+    }
+
+    private func scriptCacheURL(_ source: OnlineSource) -> URL {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let dir = base.appendingPathComponent("lx-script-cache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let safeID = source.id.map { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" ? $0 : "_" }
+        return dir.appendingPathComponent("\(String(safeID))-\(Self.stableHash(source.trimmedURL)).js")
+    }
+
+    /// 2.3.10：脚本磁盘缓存（3 天）。17 个源每次启动都去 raw.github / 两个镜像重新下载，是首搜近 1 分钟的主因之一。
+    private func loadCachedScript(_ source: OnlineSource) -> String? {
+        let url = scriptCacheURL(source)
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let m = attrs[.modificationDate] as? Date,
+              Date().timeIntervalSince(m) < 3 * 24 * 3600,
+              let text = try? String(contentsOf: url, encoding: .utf8),
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return text
+    }
+
+    private func saveCachedScript(_ text: String, for source: OnlineSource) {
+        try? text.write(to: scriptCacheURL(source), atomically: true, encoding: .utf8)
+    }
+
     private func fetchScriptText(_ source: OnlineSource) async throws -> FetchedScript {
+        if let cached = loadCachedScript(source) {
+            lxLog("script cache hit \(source.name) bytes=\(cached.utf8.count)")
+            return FetchedScript(text: cached, viaMirror: "disk-cache")
+        }
         let raw = source.trimmedURL
         var candidates: [(url: String, via: String?)] = [(raw, nil)]
-        // 真机直连 raw.githubusercontent.com 不稳时的 best-effort 加速镜像；先测原始链接。
+        // 2.3.10：原始链接与加速镜像**同时竞速**（以前 raw 25s 超时 → 镜像 25s → 再镜像 25s，单个脚本可等 75s）。
         if raw.contains("raw.githubusercontent.com") {
             candidates.append(("https://gh-proxy.com/" + raw, "gh-proxy.com"))
             candidates.append(("https://ghfast.top/" + raw, "ghfast.top"))
         }
-        var lastError: Error = LxRuntimeError.message("下载 LX 脚本失败")
-        for c in candidates {
-            do {
-                let text = try await fetchOneScript(urlString: c.url)
-                return FetchedScript(text: text, viaMirror: c.via)
-            } catch {
-                lastError = error
-                lxLog("script fetch failed \(source.name) \(c.url): \(lxSafeError(error))")
+        let fetched: FetchedScript? = await withTaskGroup(of: (FetchedScript?, String?, Error?).self) { group in
+            for c in candidates {
+                group.addTask { [weak self] in
+                    guard let self else { return (nil, c.url, LxRuntimeError.message("运行时已释放")) }
+                    do {
+                        let text = try await self.fetchOneScript(urlString: c.url)
+                        return (FetchedScript(text: text, viaMirror: c.via), nil, nil)
+                    } catch {
+                        return (nil, c.url, error)
+                    }
+                }
             }
+            var lastURL = ""
+            var lastError: Error = LxRuntimeError.message("下载 LX 脚本失败")
+            for await r in group {
+                if let ok = r.0 {
+                    group.cancelAll()
+                    return ok
+                }
+                if let u = r.1 { lastURL = u }
+                if let e = r.2 { lastError = e }
+            }
+            lxLog("script fetch failed \(source.name) all candidates last=\(lastURL): \(lxSafeError(lastError))")
+            return nil
         }
-        throw lastError
+        guard let fetched else { throw LxRuntimeError.message("下载 LX 脚本失败（原始地址与镜像均失败）") }
+        saveCachedScript(fetched.text, for: source)
+        return fetched
     }
 
     private func fetchOneScript(urlString: String) async throws -> String {
         guard let url = URL(string: urlString) else { throw LxRuntimeError.message("脚本地址无效") }
         var req = URLRequest(url: url)
         req.httpMethod = "GET"
-        req.timeoutInterval = 25
+        req.timeoutInterval = 6
         req.setValue(OnlineLxSupport.userAgent, forHTTPHeaderField: "User-Agent")
         req.setValue("application/javascript,text/javascript,*/*", forHTTPHeaderField: "Accept")
         let (data, resp) = try await session.data(for: req)

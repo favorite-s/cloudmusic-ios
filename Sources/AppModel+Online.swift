@@ -101,22 +101,48 @@ extension AppModel {
     }
 
     @MainActor
-    func searchOnline(_ keyword: String) async -> OnlineSearchOutcome {
+    func searchOnline(_ keyword: String, onProgress: ((OnlineSearchProgress) -> Void)? = nil) async -> OnlineSearchOutcome {
         let cfg = onlineSources
         guard cfg.enabled else {
             return OnlineSearchOutcome(tracks: [], errors: ["在线搜索未开启：到 设置 → 在线音乐源 打开"])
         }
         let kw = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
-        // 同关键词 90s 内复用上次聚合结果（试听返回 / 再开搜索都不用重新等 5–10s）。
+        // 同关键词 300s 内复用上次聚合结果（试听返回 / 再开搜索都不重新慢搜；与 OnlineSearchView.onAppear 的 300s 一致）。
         if kw == onlineLastSearchQuery, let last = onlineLastSearchOutcome,
-           Date().timeIntervalSince1970 - onlineLastSearchAt < 90 {
+           Date().timeIntervalSince1970 - onlineLastSearchAt < 300 {
+            DiagLog.log("online", "search cache hit q=\(kw) tracks=\(last.tracks.count)")
             return last
         }
-        let outcome = await OnlineLxRuntime.shared.search(keyword: kw, sources: cfg.sources, quality: cfg.quality)
+        let t0 = Date()
+        DiagLog.log("online", "search start q=\(kw) enabled=\(cfg.enabledSources.count)")
+        var lastLogged = -1
+        let outcome = await OnlineLxRuntime.shared.search(keyword: kw, sources: cfg.sources, quality: cfg.quality) { progress in
+            onProgress?(progress)
+            if progress.completed != lastLogged {
+                lastLogged = progress.completed
+                DiagLog.log("online", "progress q=\(kw) \(progress.completed)/\(progress.total) tracks=\(progress.tracks.count) errors=\(progress.errors.count)")
+            }
+        }
         onlineLastSearchQuery = kw
         onlineLastSearchOutcome = outcome
         onlineLastSearchAt = Date().timeIntervalSince1970
+        let took = Int(Date().timeIntervalSince(t0) * 1000)
+        DiagLog.log("online", "search done q=\(kw) tracks=\(outcome.tracks.count) errors=\(outcome.errors.count) took=\(took)ms")
         return outcome
+    }
+
+    /// 2.3.10：打开在线搜索页就预加载已启用的 LX 脚本（并行竞速 + 磁盘缓存），和用户输入时间重叠；
+    /// 真正点搜索时多数源已经 boot 完，只等 search provider。
+    func preloadOnlineSources() {
+        let cfg = onlineSources
+        guard cfg.enabled else { return }
+        let sources = cfg.sources
+        Task { @MainActor in
+            let t0 = Date()
+            let (loaded, errors) = await OnlineLxRuntime.shared.loadEnabled(sources)
+            let took = Int(Date().timeIntervalSince(t0) * 1000)
+            DiagLog.log("online", "preload loaded=\(loaded.count) errors=\(errors.count) took=\(took)ms")
+        }
     }
 
     @MainActor

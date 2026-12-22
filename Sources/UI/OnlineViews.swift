@@ -16,6 +16,9 @@ struct OnlineSearchView: View {
     @State private var actionError = ""
     @State private var showSources = false
     @State private var didInit = false
+    /// 2.3.10：聚合搜索增量进度（先到先显示）；total=0 表示还在加载音源脚本。
+    @State private var searchCompleted = 0
+    @State private var searchTotal = 0
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -52,6 +55,8 @@ struct OnlineSearchView: View {
         .onAppear {
             guard !didInit else { return }
             didInit = true
+            // 2.3.10：与用户输入并行预加载脚本（磁盘缓存/镜像竞速），不要等点搜索才开始下载 17 个脚本。
+            model.preloadOnlineSources()
             // 试听返回 / 再次打开：保留上次关键词与结果（不重新慢搜）；关闭搜索再开也还在。
             if !model.onlineLastSearchQuery.isEmpty, let last = model.onlineLastSearchOutcome,
                Date().timeIntervalSince1970 - model.onlineLastSearchAt < 300 {
@@ -128,12 +133,18 @@ struct OnlineSearchView: View {
 
     @ViewBuilder
     private var content: some View {
-        if searching {
+        if searching && tracks.isEmpty {
             VStack(spacing: 10) {
                 ProgressView().tint(C.accent)
                 Text("聚合搜索中…")
                     .font(.system(size: 13))
                     .foregroundStyle(C.sub)
+                Text(searchTotal > 0
+                     ? "已返回 \(searchCompleted)/\(searchTotal) 个平台，先到的结果会立刻显示"
+                     : "正在加载音源脚本…")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(C.dim)
+                    .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if !searched {
@@ -142,7 +153,8 @@ struct OnlineSearchView: View {
             ScrollView(showsIndicators: false) {
                 LazyVStack(spacing: 10) {
                     if !actionError.isEmpty { errorBanner(actionError) }
-                    if !errorLines.isEmpty { errorsCard }
+                    if searching { inlineSearchingRow }
+                    if !searching, !errorLines.isEmpty { errorsCard }
                     if tracks.isEmpty {
                         emptyView
                     } else {
@@ -160,6 +172,24 @@ struct OnlineSearchView: View {
             }
             .scrollDismissesKeyboard(.immediately)
         }
+    }
+
+    /// 2.3.10：已有部分结果时，在列表顶部显示“还在搜 x/y 个平台”，可先浏览/试听已返回的结果。
+    private var inlineSearchingRow: some View {
+        HStack(spacing: 8) {
+            ProgressView()
+                .controlSize(.small)
+                .tint(C.accent)
+            Text(searchTotal > 0
+                 ? "还在聚合：已返回 \(searchCompleted)/\(searchTotal) 个平台…"
+                 : "正在聚合…")
+                .font(.system(size: 11.5))
+                .foregroundStyle(C.sub)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(C.surface.opacity(0.75), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var startHint: some View {
@@ -249,8 +279,16 @@ struct OnlineSearchView: View {
         resolvingKey = nil
         tracks = []
         errorLines = []
+        searchCompleted = 0
+        searchTotal = 0
         Task { @MainActor in
-            let outcome = await model.searchOnline(kw)
+            let outcome = await model.searchOnline(kw) { progress in
+                // 2.3.10：每完成一个来源就刷新（先到先显示）；慢的源不再拖住首屏。
+                tracks = progress.tracks
+                errorLines = progress.errors
+                searchCompleted = progress.completed
+                searchTotal = progress.total
+            }
             tracks = outcome.tracks
             errorLines = outcome.errors
             searching = false
@@ -309,10 +347,23 @@ private struct OnlineResultRow: View {
                             .foregroundStyle(C.sub)
                     }
                 }
-                Text(track.artist.isEmpty ? "未知歌手" : track.artist)
-                    .font(.system(size: 12))
-                    .foregroundStyle(C.sub)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(track.artist.isEmpty ? "未知歌手" : track.artist)
+                        .font(.system(size: 12))
+                        .foregroundStyle(C.sub)
+                        .lineLimit(1)
+                    if !track.sizeLabel.isEmpty {
+                        // 2.3.10：显示大小 MB（搜索项带真实 size 时精确显示；否则按时长×最高音质估算，标“约”）。
+                        Text("· \(track.sizeEstimated ? "约 " : "")\(track.sizeLabel)")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(C.sub)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .accessibilityLabel(track.sizeEstimated
+                                                ? "大小约 \(track.sizeLabel)（按最高音质估算）"
+                                                : "大小 \(track.sizeLabel)")
+                    }
+                }
                 HStack(spacing: 5) {
                     Text(track.sourceLabel)
                         .font(.system(size: 10.5, weight: .semibold))

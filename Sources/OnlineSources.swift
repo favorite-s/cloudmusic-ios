@@ -52,6 +52,9 @@ struct OnlineSearchTrack: Identifiable, Equatable {
     var sourceLabel: String
     var sourceDetail: String
     var qualitySummary: String
+    /// 2.3.10：搜索结果显示大小（MB）。原始搜索项带 size 时用真实值；否则按 时长 × 品质码率 估算（sizeEstimated=true，界面显示“约”）。
+    var sizeBytes: Int64 = 0
+    var sizeEstimated: Bool = false
     /// 搜索返回的原始音乐信息（给 musicUrl 的 musicInfo，JSON 字符串保存避免 Any 不能 Equatable/Codable）。
     var musicInfoJSON: String
     var id: String { key }
@@ -59,6 +62,12 @@ struct OnlineSearchTrack: Identifiable, Equatable {
         guard durationMs > 0 else { return "" }
         let s = durationMs / 1000
         return String(format: "%d:%02d", s / 60, s % 60)
+    }
+    var sizeLabel: String {
+        guard sizeBytes > 0 else { return "" }
+        let mb = Double(sizeBytes) / 1_048_576.0
+        if mb >= 100 { return String(format: "%.0f MB", mb) }
+        return String(format: "%.1f MB", mb)
     }
 }
 
@@ -73,6 +82,14 @@ struct OnlineResolvedTrack: Equatable {
 struct OnlineSearchOutcome {
     var tracks: [OnlineSearchTrack]
     var errors: [String]
+}
+
+/// 2.3.10：聚合搜索的增量进度（每完成一个 provider 回传一次；UI 先到先显示，不再等最慢的源）。
+struct OnlineSearchProgress {
+    var tracks: [OnlineSearchTrack]
+    var errors: [String]
+    var completed: Int
+    var total: Int
 }
 
 enum OnlineSheet: String, Identifiable, Equatable {
