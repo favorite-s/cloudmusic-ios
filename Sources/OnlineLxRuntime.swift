@@ -1274,7 +1274,10 @@ final class OnlineLxRuntime {
         }()
         let duration = OnlineLxSupport.parseIntervalMs(raw["interval"] ?? raw["duration"])
         let rawSizeBytes = Self.parseRawSizeBytes(raw)
-        let sizeBytes: Int64 = rawSizeBytes ?? Self.estimatedSizeBytes(durationMs: duration, quality: maxQuality)
+        // 2.3.10：酷我等搜索项常缺 interval（duration=0）；仍要给用户一个 MB 参考值 → 按典型 4 分钟 × 最高音质估算。
+        // 有 duration 的 qs 等结果按真实时长估；两者都标“约”。
+        let effectiveDurationMs = duration > 0 ? duration : 240_000
+        let sizeBytes: Int64 = rawSizeBytes ?? Self.estimatedSizeBytes(durationMs: effectiveDurationMs, quality: maxQuality)
         let sizeEstimated = rawSizeBytes == nil && sizeBytes > 0
         var musicInfo = raw
         musicInfo["name"] = name
